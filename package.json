@@ -1,0 +1,40 @@
+{
+  "name": "medicine-availability-platform",
+  "version": "1.0.0",
+  "description": "Public Healthcare Medicine & Diagnostic Availability Platform - Real-time verified availability, generic alternatives, reservations and trust engine.",
+  "main": "server/src/server.js",
+  "scripts": {
+    "start": "node server/src/server.js",
+    "server": "node server/src/server.js",
+    "dev:server": "node --watch server/src/server.js",
+    "client": "npm run dev --prefix client",
+    "build:client": "npm run build --prefix client",
+    "build": "npm run build:client",
+    "vercel-build": "npm run build:client",
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "clean:data": "node server/src/db/clean-demo-data.js",
+    "seed": "node server/src/db/mongo-seed.js",
+    "test:api": "node server/src/test-api.js"
+  },
+  "keywords": [
+    "healthcare",
+    "medicine-availability",
+    "jan-aushadhi",
+    "phc",
+    "postgis",
+    "pwa",
+    "trust-engine"
+  ],
+  "author": "Design Thinking Lab",
+  "license": "ISC",
+  "dependencies": {
+    "@clerk/express": "^2.1.83",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongodb": "^7.7.0",
+    "mongoose": "^9.11.4",
+    "xlsx": "^0.18.5"
+  }
+}

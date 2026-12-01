@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Build & Vercel outputs
+client/dist/
+.vercel/
+
+# Environment variables (configure secrets in Vercel Project Settings)
+.env
+.env.*
+!.env.example
+client/.env
+client/.env.*
+server/.env
+server/.env.*
+
+# Legacy local SQLite databases & data dumps
+server/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Non-deployable design docs & ad-hoc local scripts
+*.docx
+medicine_availability_system_architecture.png
+test-e2e-user-flow.js
+test-real-flow.js
+
+# Logs & OS artifacts
+*.log
+.DS_Store
