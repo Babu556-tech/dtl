@@ -3,6 +3,7 @@ import { Pill, Building2, Ticket, Globe, LogOut, Search, UserPlus, ShieldAlert }
 import { SafeUserButton, useSafeUser } from './ClerkWrapper';
 
 export default function Navbar({
+  t = {},
   currentRole,
   onSelectRole,
   currentLang,
@@ -60,10 +61,10 @@ export default function Navbar({
           </div>
           <div>
             <div style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px', lineHeight: 1.1 }}>
-              Swasthya <span style={{ fontSize: '13px', fontWeight: 600, color: '#0f766e' }}>ಸ್ವಾಸ್ಥ್ಯ</span>
+              {t.app_title || 'Swasthya (ಸ್ವಾಸ್ಥ್ಯ)'}
             </div>
             <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 500 }}>
-              Public Medicine &amp; Hospital Availability
+              {t.tagline || 'Public Medicine & Hospital Availability'}
             </div>
           </div>
         </div>
@@ -96,7 +97,7 @@ export default function Navbar({
             }}
           >
             <Search size={14} />
-            <span>Find Medicines &amp; Tests</span>
+            <span>{t.nav_medicines || 'Find Medicines & Tests'}</span>
           </button>
 
           <button
@@ -117,7 +118,7 @@ export default function Navbar({
             }}
           >
             <Building2 size={14} />
-            <span>Pharmacy &amp; Hospital Portal</span>
+            <span>{t.nav_pharmacy || 'Pharmacy & Hospital Portal'}</span>
           </button>
 
           <button
@@ -138,7 +139,7 @@ export default function Navbar({
             }}
           >
             <Ticket size={14} />
-            <span>My Passes</span>
+            <span>{t.nav_holds || 'My Passes'}</span>
           </button>
 
           {activeUser?.role === 'admin' && (
@@ -160,7 +161,7 @@ export default function Navbar({
               }}
             >
               <ShieldAlert size={14} />
-              <span>Admin</span>
+              <span>{t.nav_admin || 'Admin'}</span>
             </button>
           )}
         </nav>
@@ -212,7 +213,7 @@ export default function Navbar({
                   color: activeUser.role === 'staff' ? '#1e40af' : activeUser.role === 'admin' ? '#0f172a' : '#0f766e',
                   border: `1px solid ${activeUser.role === 'staff' ? '#bfdbfe' : activeUser.role === 'admin' ? '#cbd5e1' : '#99f6e4'}`
                 }}>
-                  {activeUser.role === 'staff' ? 'Facility Staff' : activeUser.role === 'admin' ? 'Admin' : 'Public Citizen'}
+                  {activeUser.role === 'staff' ? (t.role_staff || 'Facility Staff') : activeUser.role === 'admin' ? (t.role_admin || 'Admin') : (t.role_citizen || 'Public Citizen')}
                 </span>
               </div>
 
@@ -221,7 +222,7 @@ export default function Navbar({
               ) : (
                 <button
                   onClick={onLogout}
-                  title="Sign Out"
+                  title={t.nav_signout || 'Logout'}
                   style={{
                     background: '#f1f5f9',
                     border: '1px solid #e2e8f0',
@@ -237,7 +238,7 @@ export default function Navbar({
                   }}
                 >
                   <LogOut size={13} />
-                  <span>Logout</span>
+                  <span>{t.nav_signout || 'Logout'}</span>
                 </button>
               )}
             </div>
@@ -248,7 +249,7 @@ export default function Navbar({
                 className="btn-secondary"
                 style={{ padding: '6px 12px', fontSize: '12px', borderRadius: '8px' }}
               >
-                <span>Public Sign In</span>
+                <span>{t.nav_signin || 'Public Sign In'}</span>
               </button>
               <button
                 onClick={() => onOpenAuth?.(true)}
@@ -256,7 +257,7 @@ export default function Navbar({
                 style={{ padding: '7px 12px', fontSize: '12px', borderRadius: '8px' }}
               >
                 <UserPlus size={13} />
-                <span>Create Citizen Account</span>
+                <span>{t.nav_create_citizen || 'Create Citizen Account'}</span>
               </button>
             </div>
           )}

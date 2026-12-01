@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 export default function PatientView({
-  t,
+  t = {},
   currentLang,
   user,
   onLoginClick,
@@ -33,7 +33,7 @@ export default function PatientView({
   const [loading, setLoading] = useState(true);
 
   const [userLocation, setUserLocation] = useState({ latitude: 12.9716, longitude: 77.5946 });
-  const [locationLabel, setLocationLabel] = useState('Default Center');
+  const [hasGpsLocation, setHasGpsLocation] = useState(false);
   const [showMap, setShowMap] = useState(false);
 
   const [suggestions, setSuggestions] = useState([]);
@@ -56,7 +56,7 @@ export default function PatientView({
         (pos) => {
           const loc = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
           setUserLocation(loc);
-          setLocationLabel('Current Location (GPS)');
+          setHasGpsLocation(true);
           executeSearch(initialQuery || '', loc, searchMode, facilityType, inStockOnly, selectedFacilityFilter?.id);
           loadFacilitiesDirectory(loc);
         },
@@ -166,20 +166,24 @@ export default function PatientView({
 
   const getFacilityTypeLabel = (type) => {
     switch (type) {
-      case 'govt_hospital': return 'Govt Hospital';
-      case 'phc': return 'PHC Dispensary';
-      case 'jan_aushadhi': return 'Jan Aushadhi';
-      case 'private_pharmacy': return 'Retail Chemist';
-      case 'diagnostic_center': return 'Diagnostic Lab';
-      default: return 'Healthcare Center';
+      case 'govt_hospital': return t.type_govt_hospital_single || 'Govt Hospital';
+      case 'phc': return t.type_phc_single || 'PHC Dispensary';
+      case 'jan_aushadhi': return t.type_jan_aushadhi || 'Jan Aushadhi';
+      case 'private_pharmacy': return t.type_chemist || 'Retail Chemist';
+      case 'diagnostic_center': return t.type_diagnostic_single || 'Diagnostic Lab';
+      default: return t.type_healthcare_center || 'Healthcare Center';
     }
   };
 
   const formatAmount = (price) => {
-    if (price === null || price === undefined) return 'Price not set';
-    if (price === 0) return 'Free (₹0)';
+    if (price === null || price === undefined) return t.price_not_set || 'Price not set';
+    if (price === 0) return t.free_amount || 'Free (₹0)';
     return `₹${price}`;
   };
+
+  const locationLabel = hasGpsLocation
+    ? (t.gps_location_label || 'Current Location (GPS)')
+    : (t.default_location_label || 'Default Center');
 
   return (
     <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '20px 16px' }}>
@@ -200,7 +204,7 @@ export default function PatientView({
           color: '#1e3a8a'
         }}>
           <div>
-            <strong>Previewing Public Portal:</strong> Everything listed in your Hospital/Pharmacy inventory appears live to citizens below.
+            <strong>{t.preview_public_prefix || 'Previewing Public Portal:'}</strong> {t.preview_public_body || 'Everything listed in your Hospital/Pharmacy inventory appears live to citizens below.'}
           </div>
           <button
             type="button"
@@ -208,7 +212,7 @@ export default function PatientView({
             className="btn-primary"
             style={{ padding: '6px 12px', fontSize: '12px', background: '#1e40af', borderColor: '#1e40af' }}
           >
-            ← Return to Facility Dashboard
+            {t.return_facility_dashboard || '← Return to Facility Dashboard'}
           </button>
         </div>
       ) : !user && (
@@ -229,7 +233,7 @@ export default function PatientView({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <UserCheck size={16} color="#0f766e" />
             <span>
-              <strong>Open Public Access:</strong> Search all hospital &amp; pharmacy stock anytime. Sign in with a Public Account to sync your 4-hour hold passes.
+              <strong>{t.open_access_prefix || 'Open Public Access:'}</strong> {t.open_access_body || 'Search all hospital & pharmacy stock anytime. Sign in with a Public Account to sync your 4-hour hold passes.'}
             </span>
           </div>
           <button
@@ -246,7 +250,7 @@ export default function PatientView({
               cursor: 'pointer'
             }}
           >
-            Create Public Account
+            {t.create_public_account || 'Create Public Account'}
           </button>
         </div>
       )}
@@ -262,10 +266,10 @@ export default function PatientView({
       }}>
         <div style={{ maxWidth: '820px', margin: '0 auto' }}>
           <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a', textAlign: 'center', marginBottom: '6px' }}>
-            Swasthya • Public Healthcare Availability
+            {t.hero_title || 'Swasthya • Public Healthcare Availability'}
           </h1>
           <p style={{ fontSize: '14px', color: '#64748b', textAlign: 'center', marginBottom: '18px' }}>
-            Live medicine stock, generic alternatives, and hospital diagnostic machine availability across all registered facilities.
+            {t.hero_sub || 'Live medicine stock, generic alternatives, and hospital diagnostic machine availability across all registered facilities.'}
           </p>
 
           {/* Mode Switcher: Medicines vs Diagnostic Services */}
@@ -291,7 +295,7 @@ export default function PatientView({
               }}
             >
               <Pill size={15} />
-              <span>Medicines Stock</span>
+              <span>{t.tab_medicines_stock || 'Medicines Stock'}</span>
             </button>
 
             <button
@@ -307,7 +311,7 @@ export default function PatientView({
               }}
             >
               <Microscope size={15} />
-              <span>Diagnostic Tests</span>
+              <span>{t.tab_diagnostic_tests || 'Diagnostic Tests'}</span>
             </button>
           </div>
 
@@ -327,8 +331,8 @@ export default function PatientView({
                 type="text"
                 placeholder={
                   searchMode === 'medicines'
-                    ? "Search medicine, salt, symptom, or hospital/pharmacy name..."
-                    : "Search diagnostic test (e.g. CBC, Blood Sugar, X-Ray, ECG)..."
+                    ? (t.search_placeholder || 'Search medicine, salt, symptom, or hospital/pharmacy name...')
+                    : (t.search_srv_placeholder || 'Search diagnostic test (e.g. CBC, Blood Sugar, X-Ray, ECG)...')
                 }
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -342,7 +346,7 @@ export default function PatientView({
               <button
                 type="button"
                 onClick={handleVoiceSearch}
-                title="Voice Search (English / Kannada / Hindi)"
+                title={t.voice_search_title || 'Voice Search (English / Kannada / Hindi)'}
                 style={{
                   background: isListening ? '#fee2e2' : '#f1f5f9',
                   border: 'none', color: isListening ? '#dc2626' : '#475569',
@@ -360,7 +364,7 @@ export default function PatientView({
                 className="btn-primary"
                 style={{ padding: '9px 18px', borderRadius: '8px' }}
               >
-                Search
+                {t.search_btn || 'Search'}
               </button>
             </div>
 
@@ -418,12 +422,12 @@ export default function PatientView({
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {[
-                { label: 'All Facilities', val: '', stock: false },
-                { label: 'Govt Hospitals', val: 'govt_hospital', stock: inStockOnly },
-                { label: 'PHC Dispensaries', val: 'phc', stock: inStockOnly },
-                { label: 'Jan Aushadhi', val: 'jan_aushadhi', stock: inStockOnly },
-                { label: 'Retail Chemist', val: 'private_pharmacy', stock: inStockOnly },
-                { label: 'Diagnostic Labs', val: 'diagnostic_center', stock: inStockOnly }
+                { label: t.filter_all || 'All Facilities', val: '', stock: false },
+                { label: t.type_govt_hospital || 'Govt Hospitals', val: 'govt_hospital', stock: inStockOnly },
+                { label: t.type_phc || 'PHC Dispensaries', val: 'phc', stock: inStockOnly },
+                { label: t.type_jan_aushadhi || 'Jan Aushadhi', val: 'jan_aushadhi', stock: inStockOnly },
+                { label: t.type_chemist || 'Retail Chemist', val: 'private_pharmacy', stock: inStockOnly },
+                { label: t.type_diagnostic || 'Diagnostic Labs', val: 'diagnostic_center', stock: inStockOnly }
               ].map((btn, i) => {
                 const active = btn.val === '' ? (!facilityType && !inStockOnly && !selectedFacilityFilter) : facilityType === btn.val;
                 return (
@@ -455,7 +459,7 @@ export default function PatientView({
                   fontWeight: 600, fontSize: '12px', cursor: 'pointer'
                 }}
               >
-                In Stock Only
+                {t.filter_in_stock_only || 'In Stock Only'}
               </button>
 
               <button
@@ -471,7 +475,7 @@ export default function PatientView({
                 }}
               >
                 <MapIcon size={13} />
-                <span>{showMap ? 'Hide Map' : 'View Map'}</span>
+                <span>{showMap ? (t.btn_hide_map || 'Hide Map') : (t.btn_view_map || 'View Map')}</span>
               </button>
             </div>
           </div>
@@ -483,7 +487,7 @@ export default function PatientView({
         <div style={{ marginBottom: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
             <h2 style={{ fontSize: '14px', fontWeight: 800, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-              Registered Hospitals &amp; Pharmacies ({facilitiesList.length})
+              {t.registered_directory || 'Registered Hospitals & Pharmacies'} ({facilitiesList.length})
             </h2>
             {selectedFacilityFilter && (
               <button
@@ -496,7 +500,7 @@ export default function PatientView({
                 }}
               >
                 <X size={12} />
-                <span>Showing: {selectedFacilityFilter.name} (Clear Filter)</span>
+                <span>{t.showing_filter_prefix || 'Showing:'} {selectedFacilityFilter.name} ({t.clear_filter || 'Clear Filter'})</span>
               </button>
             )}
           </div>
@@ -533,10 +537,10 @@ export default function PatientView({
                   </div>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '8px', fontSize: '11px', fontWeight: 700 }}>
                     <span style={{ background: '#ecfdf5', color: '#065f46', padding: '2px 7px', borderRadius: '6px' }}>
-                      {fac.medicine_count || 0} Medicines
+                      {fac.medicine_count || 0} {t.medicines_label || 'Medicines'}
                     </span>
                     <span style={{ background: '#eff6ff', color: '#1e40af', padding: '2px 7px', borderRadius: '6px' }}>
-                      {fac.service_count || 0} Tests
+                      {fac.service_count || 0} {t.tests_label || 'Tests'}
                     </span>
                   </div>
                 </div>
@@ -575,7 +579,7 @@ export default function PatientView({
           {loading ? (
             <div style={{ textAlign: 'center', padding: '48px 0', color: '#64748b' }}>
               <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: '#0f766e' }} />
-              <div>Checking live hospital &amp; pharmacy stock...</div>
+              <div>{t.checking_stock || 'Checking live hospital & pharmacy stock...'}</div>
             </div>
           ) : results.length === 0 ? (
             <div style={{
@@ -590,23 +594,23 @@ export default function PatientView({
                 <Pill size={28} />
               </div>
               <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>
-                {searchQuery ? `No matching stock found for "${searchQuery}"` : 'No Medicines Listed Yet'}
+                {searchQuery ? `${t.empty_search_title || 'No matching stock found for'} "${searchQuery}"` : (t.empty_medicines_title || 'No Medicines Listed Yet')}
               </h3>
               <p style={{ fontSize: '14px', color: '#64748b', maxWidth: '460px', margin: '8px auto 20px' }}>
                 {searchQuery
-                  ? 'Try another medicine name or salt, or clear active facility filters.'
-                  : 'Registered hospitals and pharmacies can add medicines and prices in the Facility Portal — everything listed will immediately appear here to all public citizens.'}
+                  ? (t.empty_search_sub || 'Try another medicine name or salt, or clear active facility filters.')
+                  : (t.empty_medicines_sub || 'Registered hospitals and pharmacies can add medicines and prices in the Facility Portal — everything listed will immediately appear here to all public citizens.')}
               </p>
 
               <button onClick={onNavigateFacility} className="btn-primary" style={{ padding: '10px 20px', borderRadius: '10px' }}>
-                <span>Hospital or Pharmacy Staff? List Stock Now</span>
+                <span>{t.list_stock_cta || 'Hospital or Pharmacy Staff? List Stock Now'}</span>
                 <ArrowRight size={15} />
               </button>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div style={{ fontSize: '13px', color: '#64748b', fontWeight: 600 }}>
-                Showing {results.length} verified medicine listing{results.length > 1 ? 's' : ''} across public &amp; private facilities:
+                {t.showing_filter_prefix || 'Showing:'} {results.length} {t.showing_listings || 'verified medicine listings across public & private facilities:'}
               </div>
 
               {results.map((res, index) => {
@@ -652,7 +656,7 @@ export default function PatientView({
                           }}
                         >
                           <Sparkles size={12} color="#7c3aed" />
-                          <span>See Generic Equivalents ({res.alternatives_count})</span>
+                          <span>{t.btn_view_alternatives || 'See Generic Equivalents'} ({res.alternatives_count})</span>
                         </button>
                       )}
                     </div>
@@ -677,7 +681,7 @@ export default function PatientView({
                       </div>
 
                       <div style={{ fontSize: '11px', color: '#059669', marginTop: '4px', fontWeight: 600 }}>
-                        {res.freshness_label || 'Verified'} {fac.reliability_score ? `• ★ ${fac.reliability_score}% Reliability` : ''}
+                        {res.freshness_label || (t.verified_label || 'Verified')} {fac.reliability_score ? `• ★ ${fac.reliability_score}% ${t.reliability_label || 'Reliability'}` : ''}
                       </div>
                     </div>
 
@@ -686,10 +690,10 @@ export default function PatientView({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <span className={inv.status === 'in_stock' ? 'badge-instock' : inv.status === 'low' ? 'badge-low' : 'badge-outofstock'}>
                           {inv.status === 'in_stock'
-                            ? `● In Stock (${inv.quantity_hint || 'Available'})`
+                            ? `● ${t.status_in_stock || 'In Stock'} (${inv.quantity_hint || (t.available_short || 'Available')})`
                             : inv.status === 'low'
-                            ? `▲ Low Stock (${inv.quantity_hint || 'Few left'})`
-                            : '✕ Out of Stock'}
+                            ? `▲ ${t.status_low || 'Low Stock'} (${inv.quantity_hint || (t.few_left_short || 'Few left')})`
+                            : `✕ ${t.status_out || 'Out of Stock'}`}
                         </span>
 
                         <span style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
@@ -752,7 +756,7 @@ export default function PatientView({
                           }}
                         >
                           <Ticket size={13} />
-                          <span>Lock 4-Hr Pass</span>
+                          <span>{t.btn_reserve || 'Lock 4-Hr Pass'}</span>
                         </button>
                       </div>
                     </div>
@@ -770,24 +774,24 @@ export default function PatientView({
           {loading ? (
             <div style={{ textAlign: 'center', padding: '48px 0', color: '#64748b' }}>
               <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: '#0f766e' }} />
-              <div>Checking hospital lab &amp; machine availability...</div>
+              <div>{t.checking_labs || 'Checking hospital lab & machine availability...'}</div>
             </div>
           ) : serviceResults.length === 0 ? (
             <div style={{ background: '#ffffff', borderRadius: '16px', border: '1px solid #e2e8f0', padding: '48px 24px', textAlign: 'center' }}>
               <Microscope size={36} color="#0f766e" style={{ margin: '0 auto 12px' }} />
-              <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>No Diagnostic Tests Listed Yet</h3>
+              <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a' }}>{t.empty_tests_title || 'No Diagnostic Tests Listed Yet'}</h3>
               <p style={{ fontSize: '14px', color: '#64748b', maxWidth: '440px', margin: '8px auto 20px' }}>
-                Hospitals, PHCs, and diagnostic labs can publish diagnostic tests, operational status, and fee amounts in the Facility Portal.
+                {t.empty_tests_sub || 'Hospitals, PHCs, and diagnostic labs can publish diagnostic tests, operational status, and fee amounts in the Facility Portal.'}
               </p>
               <button onClick={onNavigateFacility} className="btn-primary" style={{ padding: '10px 20px', borderRadius: '10px' }}>
-                <span>Register Hospital or Diagnostic Lab</span>
+                <span>{t.register_lab_cta || 'Register Hospital or Diagnostic Lab'}</span>
                 <ArrowRight size={15} />
               </button>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div style={{ fontSize: '13px', color: '#64748b', fontWeight: 600 }}>
-                Showing {serviceResults.length} diagnostic service{serviceResults.length > 1 ? 's' : ''}:
+                {t.showing_filter_prefix || 'Showing:'} {serviceResults.length} {t.showing_services || 'diagnostic services:'}
               </div>
 
               {serviceResults.map((res, index) => {
@@ -829,10 +833,10 @@ export default function PatientView({
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                       <div style={{ textAlign: 'right' }}>
                         <span className={res.available ? 'badge-instock' : 'badge-outofstock'}>
-                          {res.available ? '● Operational / Available' : '✕ Machine Down'}
+                          {res.available ? `● ${t.operational_available || 'Operational / Available'}` : `✕ ${t.machine_down || 'Machine Down'}`}
                         </span>
                         <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a', marginTop: '4px' }}>
-                          {res.price === 0 ? 'Free (₹0)' : `₹${res.price ?? 0}`}
+                          {res.price === 0 ? (t.free_amount || 'Free (₹0)') : `₹${res.price ?? 0}`}
                         </div>
                       </div>
 
@@ -846,7 +850,7 @@ export default function PatientView({
                             style={{ padding: '7px 12px', fontSize: '12px', borderRadius: '8px' }}
                           >
                             <Navigation size={13} color="#0f766e" />
-                            <span>Directions</span>
+                            <span>{t.btn_directions || 'Directions'}</span>
                           </a>
                         )}
 
@@ -857,7 +861,7 @@ export default function PatientView({
                             style={{ padding: '7px 12px', fontSize: '12px', borderRadius: '8px' }}
                           >
                             <Phone size={13} color="#0f766e" />
-                            <span>Call</span>
+                            <span>{t.btn_call || 'Call'}</span>
                           </a>
                         )}
                       </div>

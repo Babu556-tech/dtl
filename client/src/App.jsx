@@ -11,11 +11,28 @@ import { apiClient } from './services/api';
 
 export default function App() {
   const [currentRole, setCurrentRole] = useState('patient'); // 'patient' | 'facility' | 'holds' | 'admin'
-  const [currentLang, setCurrentLang] = useState('en'); // 'en' | 'kn' | 'hi'
+  const [currentLang, setCurrentLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem('swasthya_lang');
+      return saved && ['en', 'kn', 'hi'].includes(saved) ? saved : 'en';
+    } catch {
+      return 'en';
+    }
+  });
   const [user, setUser] = useState(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authStartRegister, setAuthStartRegister] = useState(false);
   const [showPhase4Modal, setShowPhase4Modal] = useState(false);
+
+  // Persist selected language and sync document lang attribute
+  useEffect(() => {
+    try {
+      localStorage.setItem('swasthya_lang', currentLang);
+    } catch {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = currentLang;
+    }
+  }, [currentLang]);
 
   // Initialize user profile on load if stored
   useEffect(() => {
@@ -126,12 +143,12 @@ export default function App() {
               Swasthya (ಸ್ವಾಸ್ಥ್ಯ)
             </div>
             <div style={{ fontSize: '12px', marginTop: '2px' }}>
-              Hyper-Localized Public Healthcare Medicine &amp; Diagnostic Availability Platform
+              {t.footer_tagline}
             </div>
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '16px', fontSize: '12px' }}>
-            <span>Live MongoDB Persistence</span>
+            <span>{t.footer_live_db}</span>
             <span>•</span>
             <button
               onClick={() => handleOpenAuth(true)}
@@ -144,7 +161,7 @@ export default function App() {
                 textDecoration: 'underline'
               }}
             >
-              Create Account
+              {t.footer_create_account}
             </button>
             <span>•</span>
             <button
@@ -158,7 +175,7 @@ export default function App() {
                 textDecoration: 'underline'
               }}
             >
-              DTL Phase 4 Documentation
+              {t.footer_dtl_docs}
             </button>
           </div>
         </div>
@@ -167,6 +184,7 @@ export default function App() {
       {/* Auth Modal (Strictly Public / Citizen Login & Registration) */}
       {showAuthModal && (
         <AuthModal
+          t={t}
           initialRegister={authStartRegister}
           onClose={() => setShowAuthModal(false)}
           onSuccess={handleAuthSuccess}

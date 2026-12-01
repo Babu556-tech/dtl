@@ -6,7 +6,7 @@ import {
   X, ShieldCheck, AlertCircle, ArrowRight, UserPlus, Building2
 } from 'lucide-react';
 
-export default function AuthModal({ initialRegister = false, onClose, onSuccess, onSwitchToFacility }) {
+export default function AuthModal({ t = {}, initialRegister = false, onClose, onSuccess, onSwitchToFacility }) {
   const { isSignedIn, user: clerkUser } = useSafeUser();
   const { isClerkAvailable, signInWithGoogle } = useSafeClerk();
 
@@ -136,15 +136,15 @@ export default function AuthModal({ initialRegister = false, onClose, onSuccess,
               marginBottom: '6px'
             }}>
               <ShieldCheck size={13} />
-              <span>Public / Citizen Account</span>
+              <span>{t.citizen_account_badge || 'Public / Citizen Account'}</span>
             </div>
             <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-              {isRegister ? 'Create Citizen Account' : 'Public Citizen Sign In'}
+              {isRegister ? (t.citizen_register_title || 'Create Citizen Account') : (t.citizen_signin_title || 'Public Citizen Sign In')}
             </h2>
             <p style={{ fontSize: '13px', color: '#64748b', margin: '4px 0 0 0' }}>
               {isRegister
-                ? 'Save your 4-hour medicine holds and track pickups across devices.'
-                : 'Sign in with your public citizen account.'}
+                ? (t.citizen_register_sub || 'Save your 4-hour medicine holds and track pickups across devices.')
+                : (t.citizen_signin_sub || 'Sign in with your public citizen account.')}
             </p>
           </div>
           <button

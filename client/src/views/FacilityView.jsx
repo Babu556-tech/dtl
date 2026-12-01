@@ -6,7 +6,7 @@ import {
   Ticket, X, FileSpreadsheet, Microscope, Edit3, Save, Eye
 } from 'lucide-react';
 
-export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigatePublic }) {
+export default function FacilityView({ t = {}, user, onUserLogin, onLogout, onNavigatePublic }) {
   // Auth State
   const [authTab, setAuthTab] = useState('login'); // 'login' | 'register'
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -488,10 +488,10 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
               <Building2 size={24} />
             </div>
             <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
-              Pharmacy &amp; Hospital Portal
+              {t.pharmacy_portal_title || 'Pharmacy & Hospital Portal'}
             </h2>
             <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-              Create an account or sign in to manage real medicine inventory, unit prices/amounts, diagnostic labs, and patient pickup codes.
+              {t.pharmacy_portal_sub || 'Create an account or sign in to manage real medicine inventory, unit prices/amounts, diagnostic labs, and patient pickup codes.'}
             </p>
 
             <div style={{
@@ -518,7 +518,7 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
                   boxShadow: authTab === 'login' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none'
                 }}
               >
-                Sign In
+                {t.tab_signin || 'Sign In'}
               </button>
               <button
                 type="button"
@@ -536,7 +536,7 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
                   boxShadow: authTab === 'register' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none'
                 }}
               >
-                Create Facility Account
+                {t.tab_create_facility || 'Create Facility Account'}
               </button>
             </div>
           </div>
@@ -881,10 +881,10 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
           </div>
           <div>
             <div style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
-              Quick Dispense &amp; Token Verification Desk
+              {t.dispense_title || 'Quick Dispense & Token Verification Desk'}
             </div>
             <div style={{ fontSize: '12px', color: '#64748b' }}>
-              Enter patient's 6-digit hold code to verify medicine release and decrement stock
+              {t.dispense_sub || "Enter patient's 6-digit hold code to verify medicine release and decrement stock"}
             </div>
           </div>
         </div>
@@ -893,7 +893,7 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
           <input
             type="text"
             maxLength={6}
-            placeholder="6-Digit Code"
+            placeholder={t.enter_code || '6-Digit Code'}
             value={pickupCodeInput}
             onChange={(e) => setPickupCodeInput(e.target.value.toUpperCase())}
             style={{
@@ -909,7 +909,7 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
             }}
           />
           <button type="submit" className="btn-primary" style={{ padding: '8px 16px', fontSize: '13px' }}>
-            Verify &amp; Process
+            {t.btn_dispense || 'Verify & Process'}
           </button>
         </form>
       </div>
@@ -940,7 +940,7 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
             cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px'
           }}
         >
-          <span>💊 Medicines Stock</span>
+          <span>💊 {t.tab_medicines_stock || 'Medicines Stock'}</span>
           <span style={{ fontSize: '11px', background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '10px' }}>
             {inventory.length}
           </span>
@@ -955,7 +955,7 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
             cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px'
           }}
         >
-          <span>🔬 Diagnostic Tests &amp; Lab</span>
+          <span>🔬 {t.tab_diagnostics_lab || 'Diagnostic Tests & Lab'}</span>
           <span style={{ fontSize: '11px', background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '10px' }}>
             {diagnosticServices.filter(s => s.available).length} Active
           </span>
@@ -970,7 +970,7 @@ export default function FacilityView({ t, user, onUserLogin, onLogout, onNavigat
             cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px'
           }}
         >
-          <span>🎟️ Active Patient Holds</span>
+          <span>🎟️ {t.tab_active_holds || 'Active Patient Holds'}</span>
           <span style={{ fontSize: '11px', background: reservations.length > 0 ? '#ecfdf5' : '#f1f5f9', color: reservations.length > 0 ? '#065f46' : '#475569', padding: '1px 6px', borderRadius: '10px' }}>
             {reservations.length}
           </span>

@@ -6,7 +6,7 @@ import {
   Pill, ExternalLink, RefreshCw, ThumbsUp
 } from 'lucide-react';
 
-export default function MyHoldsView({ t, onNavigateSearch }) {
+export default function MyHoldsView({ t = {}, onNavigateSearch }) {
   const [holds, setHolds] = useState([]);
   const [activeFeedback, setActiveFeedback] = useState(null);
 
@@ -54,9 +54,9 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
   };
 
   const getRemainingTime = (expiryString) => {
-    if (!expiryString) return { expired: false, label: '4 hours remaining' };
+    if (!expiryString) return { expired: false, label: t.hours_remaining_fallback || '4 hours remaining' };
     const diffMs = new Date(expiryString).getTime() - Date.now();
-    if (diffMs <= 0) return { expired: true, label: 'Expired' };
+    if (diffMs <= 0) return { expired: true, label: t.expired_label || 'Expired' };
     const hours = Math.floor(diffMs / 3600000);
     const minutes = Math.floor((diffMs % 3600000) / 60000);
     const seconds = Math.floor((diffMs % 60000) / 1000);
@@ -79,21 +79,21 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
         <div>
           <h1 style={{ fontSize: '24px', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Ticket size={24} color="#0f766e" />
-            <span>My Digital Hold Passes</span>
+            <span>{t.holds_title || 'My Digital Hold Passes'}</span>
           </h1>
           <p style={{ fontSize: '14px', color: '#64748b', marginTop: '4px' }}>
-            Active 4-hour medicine reservations linked to your account or device.
+            {t.holds_subtitle || 'Active 4-hour medicine reservations linked to your account or device.'}
           </p>
         </div>
 
         <button
           onClick={loadHolds}
-          title="Refresh"
+          title={t.btn_refresh || 'Refresh'}
           className="btn-secondary"
           style={{ padding: '8px 12px', fontSize: '13px' }}
         >
           <RefreshCw size={14} />
-          <span>Refresh</span>
+          <span>{t.btn_refresh || 'Refresh'}</span>
         </button>
       </div>
 
@@ -115,13 +115,13 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
             <Pill size={28} />
           </div>
           <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
-            No Active Hold Passes
+            {t.no_holds_title || 'No Active Hold Passes'}
           </h3>
           <p style={{ fontSize: '14px', color: '#64748b', maxWidth: '420px', margin: '8px auto 24px' }}>
-            Find medicines at nearby pharmacies or hospitals and lock a 4-hour hold pass with a 6-digit pickup code.
+            {t.no_holds_sub || 'Find medicines at nearby pharmacies or hospitals and lock a 4-hour hold pass with a 6-digit pickup code.'}
           </p>
           <button onClick={onNavigateSearch} className="btn-primary" style={{ padding: '10px 20px', borderRadius: '10px' }}>
-            <span>Search Medicines Near You</span>
+            <span>{t.search_near_you || 'Search Medicines Near You'}</span>
             <ArrowRight size={16} />
           </button>
         </div>
@@ -156,12 +156,12 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                       </span>
                       {hold.quantity && (
                         <span style={{ fontSize: '12px', background: '#f1f5f9', color: '#475569', padding: '2px 8px', borderRadius: '6px', fontWeight: 600 }}>
-                          Qty: {hold.quantity}
+                          {t.qty_label || 'Qty'}: {hold.quantity}
                         </span>
                       )}
                       {hold.total_amount !== null && hold.total_amount !== undefined && (
                         <span style={{ fontSize: '12px', background: '#f0fdfa', color: '#0f766e', padding: '2px 8px', borderRadius: '6px', fontWeight: 700 }}>
-                          {hold.total_amount === 0 ? 'Free (₹0)' : `Amount: ₹${hold.total_amount}`}
+                          {hold.total_amount === 0 ? (t.free_amount || 'Free (₹0)') : `${t.amount_label || 'Amount'}: ₹${hold.total_amount}`}
                         </span>
                       )}
                     </div>
@@ -181,7 +181,7 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                     border: isDispensed ? '1px solid #86efac' : 'none'
                   }}>
                     <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700, opacity: 0.9 }}>
-                      {isDispensed ? 'Dispensed' : (timeInfo.expired ? 'Expired Code' : 'Pickup Code')}
+                      {isDispensed ? (t.dispensed_label || 'Dispensed') : (timeInfo.expired ? (t.expired_code_label || 'Expired Code') : (t.pickup_code_label || 'Pickup Code'))}
                     </div>
                     <div style={{ fontSize: '24px', fontWeight: 900, letterSpacing: '3px', fontFamily: 'monospace' }}>
                       {code}
@@ -244,7 +244,7 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                         style={{ padding: '6px 12px', fontSize: '12px', borderRadius: '8px' }}
                       >
                         <Navigation size={13} color="#0f766e" />
-                        <span>Directions</span>
+                        <span>{t.btn_directions || 'Directions'}</span>
                         <ExternalLink size={11} color="#94a3b8" />
                       </a>
                     )}
@@ -256,7 +256,7 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                         style={{ padding: '6px 12px', fontSize: '12px', borderRadius: '8px' }}
                       >
                         <Phone size={13} color="#0f766e" />
-                        <span>Call Facility</span>
+                        <span>{t.btn_call_facility || 'Call Facility'}</span>
                       </a>
                     )}
 
@@ -271,21 +271,21 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                         style={{ padding: '6px 12px', fontSize: '12px', borderRadius: '8px' }}
                       >
                         <ThumbsUp size={13} color="#059669" />
-                        <span>Verify &amp; Rate</span>
+                        <span>{t.btn_verify_rate || 'Verify & Rate'}</span>
                       </button>
                     )}
                   </div>
 
                   <button
                     onClick={() => handleRemoveHold(code)}
-                    title="Remove from device"
+                    title={t.btn_clear_pass || 'Remove from device'}
                     style={{
                       background: 'transparent', border: 'none', color: '#94a3b8',
                       cursor: 'pointer', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px', padding: '4px 8px'
                     }}
                   >
                     <Trash2 size={13} />
-                    <span>Clear Pass</span>
+                    <span>{t.btn_clear_pass || 'Clear Pass'}</span>
                   </button>
                 </div>
               </div>
