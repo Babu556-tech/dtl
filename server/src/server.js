@@ -174,4 +174,7 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, start };
+app.app = app;
+app.start = start;
+
+module.exports = app;

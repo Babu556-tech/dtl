@@ -1,5 +1,2 @@
-// Vercel Serverless Function entrypoint wrapping the Express application
-const { app } = require('../server/src/server');
-
-module.exports = app;
-
+// Fallback serverless entrypoint exporting the Express application directly
+module.exports = require('../server/src/server');

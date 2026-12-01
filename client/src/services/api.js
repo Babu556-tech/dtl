@@ -9,11 +9,6 @@ const envApiBase =
 
 let API_BASE = envApiBase || '/api/v1';
 
-// If running in local Vite dev mode (e.g. port 3000 or 5173), route to local Express API on port 5000
-if (isLocalDev && !envApiBase && window.location.port !== '5000') {
-  API_BASE = 'http://localhost:5000/api/v1';
-}
-
 export const apiClient = {
   getToken() {
     return localStorage.getItem('aushadhi_token') || '';
