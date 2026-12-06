@@ -12,6 +12,7 @@
     "build": "npm run build:client",
     "clean:data": "node server/src/db/clean-demo-data.js",
     "seed": "node server/src/db/mongo-seed.js",
+    "seed:admin": "node server/src/db/seed-admin.js",
     "test:api": "node server/src/test-api.js"
   },
   "keywords": [
@@ -24,8 +25,5 @@
     "trust-engine"
   ],
   "author": "Design Thinking Lab",
-  "license": "ISC",
-  "dependencies": {
-    "@clerk/express": "^2.1.83"
-  }
+  "license": "ISC"
 }

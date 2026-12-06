@@ -77,7 +77,6 @@ router.post('/auth/login', authController.login);
 router.post('/auth/register', authController.register);
 router.post('/auth/otp/request', authController.requestOtp);
 router.post('/auth/otp/verify', authController.verifyOtp);
-router.post('/auth/clerk/sync', authController.syncClerkUser);
 router.post('/auth/refresh', authController.refreshToken);
 router.get('/me', authenticate, authController.getProfile);
 router.get('/me/reservations', authenticate, reservationsController.getMyReservations);

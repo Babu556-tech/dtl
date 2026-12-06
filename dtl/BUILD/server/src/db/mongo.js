@@ -25,7 +25,6 @@ const UserSchema = new mongoose.Schema({
   username: { type: String, sparse: true, index: true, lowercase: true, trim: true },
   email: { type: String, sparse: true, index: true, lowercase: true, trim: true },
   password_hash: { type: String },
-  clerk_id: { type: String, sparse: true, index: true },
   name: { type: String, default: 'User' },
   phone: { type: String, default: '' },
   role: { type: String, enum: ['patient', 'staff', 'admin'], default: 'patient', index: true },

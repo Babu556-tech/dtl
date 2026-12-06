@@ -1,6 +1,5 @@
 import React from 'react';
-import { Pill, Building2, Ticket, Globe, LogOut, Search, User } from 'lucide-react';
-import { SafeUserButton, useSafeUser } from './ClerkWrapper';
+import { Pill, Building2, Ticket, Globe, LogOut, Search } from 'lucide-react';
 
 export default function Navbar({
   currentRole,
@@ -11,15 +10,7 @@ export default function Navbar({
   onLogout,
   t
 }) {
-  const { user: clerkUser, isSignedIn: isClerkSignedIn } = useSafeUser();
-
-  const activeUser = user || (isClerkSignedIn && clerkUser ? {
-    id: clerkUser.id,
-    name: clerkUser.fullName || clerkUser.firstName || clerkUser.primaryEmailAddress?.emailAddress?.split('@')[0] || 'User',
-    email: clerkUser.primaryEmailAddress?.emailAddress || '',
-    phone: clerkUser.primaryPhoneNumber?.phoneNumber || '',
-    role: clerkUser.publicMetadata?.role || 'patient'
-  } : null);
+  const activeUser = user || null;
 
   return (
     <header style={{
@@ -188,9 +179,6 @@ export default function Navbar({
                 </span>
               </div>
 
-              {isClerkSignedIn ? (
-                <SafeUserButton afterSignOutUrl="/" />
-              ) : (
                 <button
                   onClick={onLogout}
                   title={t?.nav_signout || 'Sign Out'}
@@ -211,7 +199,6 @@ export default function Navbar({
                   <LogOut size={13} />
                   <span>{t?.nav_signout || 'Logout'}</span>
                 </button>
-              )}
             </div>
           ) : (
             <button

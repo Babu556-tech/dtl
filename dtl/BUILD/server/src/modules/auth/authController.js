@@ -4,14 +4,6 @@ const { User, Facility } = require('../../db/mongo');
 const { JWT_SECRET, JWT_EXPIRY, REFRESH_TOKEN_EXPIRY } = require('../../config/constants');
 const Notifier = require('../notifications/notifier');
 
-const ADMIN_EMAILS = ['bgouri556@gmail.com', 'admin@swasthya.gov.in', 'admin@karnataka.gov.in'];
-
-function isAdminIdentifier(identifier) {
-  if (!identifier) return false;
-  const lower = String(identifier).toLowerCase().trim();
-  return ADMIN_EMAILS.includes(lower) || lower === 'bgouri556' || lower === 'admin' || lower.startsWith('bgouri556@');
-}
-
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -50,20 +42,12 @@ const authController = {
       }
 
       if (!user.password_hash) {
-        return res.status(401).json({ error: { code: 'NO_PASSWORD', message: 'No password set for this account. Please sign in via Google or register a new password.' } });
+        return res.status(401).json({ error: { code: 'NO_PASSWORD', message: 'No password set for this account. Please contact support or reset credentials.' } });
       }
 
       const isValid = verifyPassword(password, user.password_hash);
       if (!isValid) {
         return res.status(401).json({ error: { code: 'INVALID_PASSWORD', message: 'Incorrect password. Please try again.' } });
-      }
-
-      // Automatically upgrade bgouri556@gmail.com to admin role
-      if (isAdminIdentifier(user.email) || isAdminIdentifier(user.username)) {
-        if (user.role !== 'admin') {
-          await User.updateOne({ id: user.id }, { $set: { role: 'admin' } });
-          user.role = 'admin';
-        }
       }
 
       // Role check: Admin accounts can log in across all views
@@ -267,93 +251,6 @@ const authController = {
     }
   },
 
-  // Real Clerk Session Synchronization (Google SSO & Clerk Auth)
-  async syncClerkUser(req, res) {
-    try {
-      const { clerkId, email, phone, name, role = 'patient', facilityId } = req.body;
-      if (!clerkId) {
-        return res.status(400).json({ error: { code: 'CLERK_ID_REQUIRED', message: 'Clerk User ID is required' } });
-      }
-
-      const cleanEmail = email ? email.trim().toLowerCase() : null;
-
-      // Find user by clerk_id or email
-      let user = await User.findOne({
-        $or: [
-          { clerk_id: clerkId },
-          ...(cleanEmail ? [{ email: cleanEmail }] : [])
-        ]
-      });
-
-      const generatedUsername = cleanEmail
-        ? cleanEmail.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '')
-        : ('user_' + clerkId.slice(-6));
-
-      const isTargetAdmin = isAdminIdentifier(cleanEmail) || isAdminIdentifier(generatedUsername);
-
-      if (user) {
-        user.clerk_id = clerkId;
-        if (cleanEmail && !user.email) user.email = cleanEmail;
-        if (name && (!user.name || user.name === 'User')) user.name = name;
-        if (isTargetAdmin) {
-          user.role = 'admin';
-        } else if (role === 'staff' && user.role !== 'admin') {
-          user.role = 'staff';
-        }
-        await user.save();
-      } else {
-        const newUserId = 'usr-' + clerkId.slice(-8);
-        user = await User.create({
-          id: newUserId,
-          username: generatedUsername,
-          clerk_id: clerkId,
-          email: cleanEmail,
-          phone: phone || '',
-          name: name || 'User',
-          role: isTargetAdmin ? 'admin' : (role === 'admin' ? 'patient' : role),
-          language: 'en'
-        });
-      }
-
-      // If staff and facilityId provided, attach staff member
-      if (user.role === 'staff' && facilityId) {
-        await Facility.updateOne(
-          { id: facilityId },
-          { $addToSet: { staff_members: { user_id: user.id, staff_role: 'editor' } } }
-        );
-      }
-
-      let facilities = [];
-      if (user.role === 'staff') {
-        facilities = await Facility.find({ 'staff_members.user_id': user.id }).lean();
-      } else if (user.role === 'admin') {
-        facilities = await Facility.find({}).lean();
-      }
-
-      const tokenPayload = { userId: user.id, username: user.username, clerkId, role: user.role, email: user.email };
-      const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRY });
-
-      return res.json({
-        success: true,
-        accessToken,
-        token: accessToken,
-        user: {
-          id: user.id,
-          username: user.username,
-          clerk_id: user.clerk_id,
-          email: user.email,
-          phone: user.phone,
-          name: user.name,
-          role: user.role
-        },
-        facilities
-      });
-    } catch (err) {
-      console.error('[AUTH] Clerk sync error:', err);
-      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
-    }
-  },
-
   // Refresh token
   async refreshToken(req, res) {
     try {
@@ -410,7 +307,7 @@ const authController = {
     return res.status(400).json({
       error: {
         code: 'OTP_DEPRECATED',
-        message: 'Phone OTP has been replaced with modern Clerk authentication and Email/Username + Password sign-in.'
+        message: 'Phone OTP has been replaced with Email/Username + Password sign-in.'
       }
     });
   },
@@ -419,7 +316,7 @@ const authController = {
     return res.status(400).json({
       error: {
         code: 'OTP_DEPRECATED',
-        message: 'Phone OTP has been replaced with modern Clerk authentication and Email/Username + Password sign-in.'
+        message: 'Phone OTP has been replaced with Email/Username + Password sign-in.'
       }
     });
   }

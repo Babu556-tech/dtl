@@ -3,6 +3,7 @@ const {
   FacilityService, GenericGroup, Reservation, Feedback,
   Report, StockAlert, AuditLog, connectDB
 } = require('./mongo');
+require('../config/constants');
 const crypto = require('crypto');
 
 function hashPassword(password) {
@@ -651,28 +652,18 @@ async function seed() {
   ];
   await Facility.insertMany(facilities);
 
-  console.log('--- Seeding Platform Users & Staff Credentials ---');
+  console.log('--- Seeding Demo Platform Users & Staff Credentials (demo data) ---');
   const users = [
-    {
+    ...(process.env.ADMIN_PASSWORD ? [{
       id: 'usr-admin-1',
-      username: 'admin',
-      email: 'admin@swasthya.gov.in',
-      password_hash: defaultPwdHash,
-      name: 'Karnataka Health Directorate Admin',
+      username: (process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase(),
+      email: (process.env.ADMIN_EMAIL || 'admin@swasthya.gov.in').trim().toLowerCase(),
+      password_hash: hashPassword(process.env.ADMIN_PASSWORD),
+      name: 'Platform Administrator (Demo)',
       phone: '+919800011122',
       role: 'admin',
       language: 'en'
-    },
-    {
-      id: 'usr-admin-bgouri',
-      username: 'bgouri556',
-      email: 'bgouri556@gmail.com',
-      password_hash: defaultPwdHash,
-      name: 'Babu Gouri (Admin)',
-      phone: '+919800011133',
-      role: 'admin',
-      language: 'en'
-    },
+    }] : []),
     {
       id: 'usr-staff-balaji',
       username: 'staff',

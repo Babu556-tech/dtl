@@ -7,14 +7,6 @@ const apiRoutes = require('./routes/api');
 const { startSweeperJob } = require('./jobs/sweeper');
 
 const app = express();
-if (process.env.CLERK_SECRET_KEY) {
-  try {
-    const { clerkMiddleware } = require("@clerk/express");
-    app.use(clerkMiddleware());
-  } catch (err) {
-    console.warn('[Clerk] Express middleware could not be loaded:', err.message);
-  }
-}
 
 // Middleware
 app.use(cors({

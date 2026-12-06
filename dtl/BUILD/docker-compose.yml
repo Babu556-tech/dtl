@@ -27,9 +27,7 @@ services:
       - NODE_ENV=production
       - PORT=5000
       - MONGODB_URI=mongodb://mongo:27017/medicine_platform
-      - JWT_SECRET=production-secret-aushadhisetu-2026
-      - CLERK_PUBLISHABLE_KEY=pk_test_dG9waWNhbC1mb3gtNjcwNS5jbGVyay5hY2NvdW50cy5kZXYk
-      - VITE_CLERK_PUBLISHABLE_KEY=pk_test_dG9waWNhbC1mb3gtNjcwNS5jbGVyay5hY2NvdW50cy5kZXYk
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in environment}
     depends_on:
       mongo:
         condition: service_healthy

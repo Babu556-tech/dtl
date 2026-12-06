@@ -1,6 +1,19 @@
+const path = require('path');
+const dotenv = require('dotenv');
+
+// Load .env from server/ or BUILD/ root if env vars are not already injected
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+if (!process.env.JWT_SECRET) {
+  dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+}
+
+if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
+  throw new Error('[FATAL] JWT_SECRET environment variable is required. Refusing to start without JWT_SECRET.');
+}
+
 module.exports = {
   PORT: process.env.PORT || 5000,
-  JWT_SECRET: process.env.JWT_SECRET || 'dtl-healthcare-secret-key-prod-2026',
+  JWT_SECRET: process.env.JWT_SECRET,
   JWT_EXPIRY: '24h',
   REFRESH_TOKEN_EXPIRY: '7d',
 

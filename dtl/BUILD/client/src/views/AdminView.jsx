@@ -4,9 +4,8 @@ import AnalyticsGraphView from '../components/AnalyticsGraphView';
 import {
   ShieldAlert, CheckCircle, XCircle, RefreshCw, AlertTriangle,
   Building, Pill, Activity, BarChart3, Clock, Users, FileText,
-  Lock, Sparkles, KeyRound, Phone, ShieldCheck
+  Sparkles, KeyRound, Phone, ShieldCheck
 } from 'lucide-react';
-import { SafeSignInButton } from '../components/ClerkWrapper';
 
 export default function AdminView({ user, onUserLogin }) {
   // Directorate Security Gate State - Username & Password
@@ -192,39 +191,6 @@ export default function AdminView({ user, onUserLogin }) {
           <p style={{ fontSize: '14px', color: '#475569', lineHeight: 1.5, marginBottom: '24px' }}>
             Sign in as admin to verify medical shops, manage medicine catalog, and refresh stock.
           </p>
-
-          {/* Real Clerk Sign-In Button */}
-          <div style={{ marginBottom: '24px' }}>
-            <SafeSignInButton mode="modal">
-              <button
-                style={{
-                  width: '100%',
-                  background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '12px',
-                  padding: '13px 20px',
-                  fontSize: '14px',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.25)'
-                }}
-              >
-                <Lock size={16} color="#38bdf8" />
-                <span>Sign In with Clerk</span>
-              </button>
-            </SafeSignInButton>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', margin: '20px 0', color: '#94a3b8', fontSize: '12px' }}>
-            <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-            <span style={{ padding: '0 10px', fontWeight: 600 }}>OR SIGN IN WITH USERNAME & PASSWORD</span>
-            <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-          </div>
 
           {authError && (
             <div style={{

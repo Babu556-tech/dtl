@@ -1,15 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { apiClient } from '../services/api';
-import { clerkAuthService } from '../services/clerkAuth';
-import { useSafeUser, useSafeClerk } from './ClerkWrapper';
 import {
   X, ShieldCheck, User, AlertCircle, ArrowRight, UserPlus, Lock, Mail, Building2, Phone, MapPin
 } from 'lucide-react';
 
 export default function AuthModal({ initialRole = 'patient', onClose, onSuccess }) {
-  const { isSignedIn, user: clerkUser } = useSafeUser();
-  const { signInWithGoogle } = useSafeClerk();
-
   const [isRegister, setIsRegister] = useState(false);
   const [selectedRole, setSelectedRole] = useState(initialRole === 'staff' ? 'staff' : 'patient'); // 'patient' | 'staff'
 
@@ -76,42 +71,7 @@ export default function AuthModal({ initialRole = 'patient', onClose, onSuccess 
   };
 
   const [submitting, setSubmitting] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState(null);
-
-  // Auto-sync user if Google / Clerk session succeeds
-  useEffect(() => {
-    if (isSignedIn && clerkUser) {
-      clerkAuthService.syncUserWithBackend(clerkUser, selectedRole, null)
-        .then(syncedUser => {
-          if (onSuccess) onSuccess(syncedUser);
-          onClose();
-        })
-        .catch(err => {
-          console.error('Session sync error:', err);
-          setError('Synchronizing authentication failed. Please try again.');
-        });
-    }
-  }, [isSignedIn, clerkUser, selectedRole]);
-
-  // Handle Google Login
-  const handleGoogleLogin = async () => {
-    setError(null);
-    setGoogleLoading(true);
-
-    try {
-      if (signInWithGoogle) {
-        await signInWithGoogle();
-      } else {
-        throw new Error('Google Sign-In is initializing. Please try username & password.');
-      }
-    } catch (err) {
-      console.warn('Google sign-in:', err);
-      const msg = err.errors?.[0]?.message || err.message || 'Google sign-in could not be completed';
-      setError(msg);
-      setGoogleLoading(false);
-    }
-  };
 
   // Handle Form Submit
   const handleSubmit = async (e) => {
@@ -331,54 +291,6 @@ export default function AuthModal({ initialRole = 'patient', onClose, onSuccess 
               <span>{error}</span>
             </div>
           )}
-
-          {/* Google Login Button */}
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={googleLoading}
-            style={{
-              width: '100%',
-              background: '#ffffff',
-              border: '1.5px solid #cbd5e1',
-              borderRadius: '12px',
-              padding: '11px 16px',
-              fontSize: '13px',
-              fontWeight: 700,
-              color: '#1e293b',
-              cursor: googleLoading ? 'wait' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '10px',
-              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.05)',
-              transition: 'all 0.15s ease',
-              marginBottom: '16px'
-            }}
-          >
-            <svg width="17" height="17" viewBox="0 0 48 48">
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-            </svg>
-            <span>{googleLoading ? 'Connecting to Google...' : `Continue with Google (${selectedRole === 'staff' ? 'Staff' : 'Patient'})`}</span>
-          </button>
-
-          {/* Divider */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            margin: '14px 0',
-            color: '#94a3b8',
-            fontSize: '11px',
-            fontWeight: 700,
-            letterSpacing: '0.5px'
-          }}>
-            <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-            <span style={{ padding: '0 10px' }}>OR USERNAME & PASSWORD</span>
-            <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-          </div>
 
           {/* Form */}
           <form onSubmit={handleSubmit}>
