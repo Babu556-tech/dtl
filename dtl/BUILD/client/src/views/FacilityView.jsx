@@ -981,7 +981,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
               background: '#ffffff',
               borderRadius: '12px',
               border: '1px solid #e2e8f0',
-              overflow: 'hidden',
+              overflowX: 'auto',
               boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
             }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>

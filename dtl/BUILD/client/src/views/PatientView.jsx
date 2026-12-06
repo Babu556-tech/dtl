@@ -30,6 +30,7 @@ export default function PatientView({
   const [results, setResults] = useState([]);
   const [serviceResults, setServiceResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(null);
   const [userLocation, setUserLocation] = useState({ latitude: 12.9716, longitude: 77.5946 });
   const [locationKey, setLocationKey] = useState('detecting');
   const [showMap, setShowMap] = useState(false);
@@ -81,6 +82,7 @@ export default function PatientView({
 
   const executeSearch = async (query, loc = userLocation, mode = searchMode, type = facilityType, stockOnly = inStockOnly) => {
     setLoading(true);
+    setSearchError(null);
     try {
       if (mode === 'medicines') {
         const params = {
@@ -103,6 +105,7 @@ export default function PatientView({
       }
     } catch (err) {
       console.warn('Search error:', err);
+      setSearchError(err.message || 'Unable to reach availability server. Please try again.');
       setResults([]);
       setServiceResults([]);
     } finally {
@@ -527,6 +530,27 @@ export default function PatientView({
             <div style={{ textAlign: 'center', padding: '48px 0', color: '#64748b' }}>
               <RefreshCw size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: '#0f766e' }} />
               <div>{t?.loading_meds || 'Checking live hospital & pharmacy stock...'}</div>
+            </div>
+          ) : searchError ? (
+            <div style={{
+              background: '#fef2f2',
+              borderRadius: '16px',
+              border: '1px solid #fecaca',
+              padding: '32px 24px',
+              textAlign: 'center',
+              color: '#991b1b'
+            }}>
+              <AlertCircle size={32} color="#dc2626" style={{ margin: '0 auto 10px' }} />
+              <h3 style={{ fontSize: '16px', fontWeight: 800 }}>Search Failed</h3>
+              <p style={{ fontSize: '13px', margin: '6px auto 16px', maxWidth: '420px' }}>{searchError}</p>
+              <button
+                type="button"
+                onClick={() => executeSearch(searchQuery)}
+                className="btn-primary"
+                style={{ padding: '8px 18px', borderRadius: '8px' }}
+              >
+                Retry Search
+              </button>
             </div>
           ) : results.length === 0 ? (
             <div style={{

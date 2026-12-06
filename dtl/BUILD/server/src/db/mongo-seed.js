@@ -413,6 +413,25 @@ async function seed() {
         { alias: 'ದಮ್ಮು', language: 'kn' },
         { alias: 'अस्थमा इनहेलर', language: 'hi' }
       ]
+    },
+
+    // 10. Unstocked Demo Medicine (demonstrates "unknown" availability when no Inventory exists)
+    {
+      id: 'med-insulin-glargine-demo',
+      brand_name: 'Insulin Glargine 100 IU (Demo)',
+      generic_name: 'Insulin Glargine',
+      composition: 'Insulin Glargine 100 IU/ml',
+      strength: '100 IU/ml',
+      form: 'injection',
+      is_generic: false,
+      price: 495.00,
+      manufacturer: 'Demo Catalog Entry',
+      aliases: [
+        { alias: 'insulin', language: 'en' },
+        { alias: 'lantus', language: 'en' },
+        { alias: 'ಇನ್ಸುಲಿನ್', language: 'kn' },
+        { alias: 'इंसुलिन', language: 'hi' }
+      ]
     }
   ];
   await Medicine.insertMany(medicines);
@@ -569,12 +588,15 @@ async function seed() {
   await Facility.updateOne({ id: 'fac-1793131262074-bnsg' }, { $set: { staff_members: [{ user_id: 'usr-staff-omkara', staff_role: 'owner' }] } });
   await Facility.updateOne({ id: 'fac-jan-aushadhi-btm' }, { $set: { staff_members: [{ user_id: 'usr-staff-janaushadhi', staff_role: 'owner' }] } });
 
-  console.log('--- Seeding Comprehensive Live Inventories (100% Fresh Timestamps) ---');
+  console.log('--- Seeding Demo Inventories (Deliberate Mix of Fresh <24h, Aging 24-48h, Stale >48h) [demo data] ---');
   let invCounter = 1;
   const inventories = [];
+  const medPriceMap = new Map(medicines.map(m => [m.id, m.price]));
+  const hoursAgo = (h) => new Date(Date.now() - h * 3600000);
 
-  // Helper to add inventory
-  function addInv(facId, medId, status, qty) {
+  // Helper to add demo inventory with explicit freshness age & price
+  function addInv(facId, medId, status, qty, ageHours = 2, customPrice = null) {
+    const unitPrice = customPrice !== null ? customPrice : (facId === 'fac-phc-dispensary' ? 0 : (medPriceMap.get(medId) ?? null));
     inventories.push({
       id: `inv-${invCounter++}`,
       facility_id: facId,
@@ -582,70 +604,71 @@ async function seed() {
       status: status,
       quantity: qty,
       reserved_quantity: 0,
+      unit_price: unitPrice,
       updated_by: 'usr-staff-balaji',
-      last_updated: now
+      last_updated: hoursAgo(ageHours)
     });
   }
 
-  // 1. Sri Balaji Chemist (Retail Chemist)
-  addInv('fac-city-chemist-jayanagar', 'med-dolo-650', 'in_stock', 150);
-  addInv('fac-city-chemist-jayanagar', 'med-calpol-650', 'in_stock', 80);
-  addInv('fac-city-chemist-jayanagar', 'med-azithral-500', 'in_stock', 45);
-  addInv('fac-city-chemist-jayanagar', 'med-glycomet-500', 'in_stock', 90);
-  addInv('fac-city-chemist-jayanagar', 'med-mox-500', 'in_stock', 60);
-  addInv('fac-city-chemist-jayanagar', 'med-cetzine-10', 'in_stock', 110);
-  addInv('fac-city-chemist-jayanagar', 'med-omez-20', 'in_stock', 75);
-  addInv('fac-city-chemist-jayanagar', 'med-amlong-5', 'in_stock', 85);
-  addInv('fac-city-chemist-jayanagar', 'med-ors-electral', 'in_stock', 200);
-  addInv('fac-city-chemist-jayanagar', 'med-asthalin-inhaler', 'low', 8);
+  // 1. Sri Balaji Chemist (Retail Chemist - Fresh <24h, plus 1 Out-of-Stock to demo Generic Substitutes)
+  addInv('fac-city-chemist-jayanagar', 'med-dolo-650', 'in_stock', 150, 2);
+  addInv('fac-city-chemist-jayanagar', 'med-calpol-650', 'in_stock', 80, 3);
+  addInv('fac-city-chemist-jayanagar', 'med-azithral-500', 'out_of_stock', 0, 1);
+  addInv('fac-city-chemist-jayanagar', 'med-glycomet-500', 'in_stock', 90, 4);
+  addInv('fac-city-chemist-jayanagar', 'med-mox-500', 'in_stock', 60, 5);
+  addInv('fac-city-chemist-jayanagar', 'med-cetzine-10', 'in_stock', 110, 2);
+  addInv('fac-city-chemist-jayanagar', 'med-omez-20', 'in_stock', 75, 6);
+  addInv('fac-city-chemist-jayanagar', 'med-amlong-5', 'in_stock', 85, 3);
+  addInv('fac-city-chemist-jayanagar', 'med-ors-electral', 'in_stock', 200, 1);
+  addInv('fac-city-chemist-jayanagar', 'med-asthalin-inhaler', 'low', 8, 2);
 
-  // 2. Sri Omkara Pharmacy (RVCE Campus / Gnana Bharathi)
-  addInv('fac-1793131262074-bnsg', 'med-dolo-650', 'in_stock', 120);
-  addInv('fac-1793131262074-bnsg', 'med-calpol-650', 'in_stock', 60);
-  addInv('fac-1793131262074-bnsg', 'med-azithral-500', 'in_stock', 30);
-  addInv('fac-1793131262074-bnsg', 'med-glycomet-500', 'in_stock', 80);
-  addInv('fac-1793131262074-bnsg', 'med-mox-500', 'in_stock', 40);
-  addInv('fac-1793131262074-bnsg', 'med-cetzine-10', 'in_stock', 95);
-  addInv('fac-1793131262074-bnsg', 'med-omez-20', 'in_stock', 60);
-  addInv('fac-1793131262074-bnsg', 'med-amlong-5', 'in_stock', 50);
-  addInv('fac-1793131262074-bnsg', 'med-ors-electral', 'in_stock', 150);
-  addInv('fac-1793131262074-bnsg', 'med-asthalin-inhaler', 'in_stock', 15);
+  // 2. Sri Omkara Pharmacy (Mix of Fresh & Aging 24-48h)
+  addInv('fac-1793131262074-bnsg', 'med-dolo-650', 'in_stock', 120, 30); // Aging (30h)
+  addInv('fac-1793131262074-bnsg', 'med-calpol-650', 'in_stock', 60, 4);
+  addInv('fac-1793131262074-bnsg', 'med-azithral-500', 'in_stock', 30, 34); // Aging (34h)
+  addInv('fac-1793131262074-bnsg', 'med-glycomet-500', 'in_stock', 80, 5);
+  addInv('fac-1793131262074-bnsg', 'med-mox-500', 'in_stock', 40, 28); // Aging (28h)
+  addInv('fac-1793131262074-bnsg', 'med-cetzine-10', 'in_stock', 95, 6);
+  addInv('fac-1793131262074-bnsg', 'med-omez-20', 'in_stock', 60, 8);
+  addInv('fac-1793131262074-bnsg', 'med-amlong-5', 'in_stock', 50, 36); // Aging (36h)
+  addInv('fac-1793131262074-bnsg', 'med-ors-electral', 'in_stock', 150, 3);
+  addInv('fac-1793131262074-bnsg', 'med-asthalin-inhaler', 'in_stock', 15, 7);
 
-  // 3. Pradhan Mantri Jan Aushadhi Kendra (Affordable Generic Center)
-  addInv('fac-jan-aushadhi-btm', 'med-jan-paracetamol-650', 'in_stock', 400);
-  addInv('fac-jan-aushadhi-btm', 'med-jan-azithromycin-500', 'in_stock', 250);
-  addInv('fac-jan-aushadhi-btm', 'med-jan-metformin-500', 'in_stock', 300);
-  addInv('fac-jan-aushadhi-btm', 'med-jan-amoxicillin-500', 'in_stock', 200);
-  addInv('fac-jan-aushadhi-btm', 'med-jan-cetirizine-10', 'in_stock', 350);
-  addInv('fac-jan-aushadhi-btm', 'med-jan-omeprazole-20', 'in_stock', 280);
-  addInv('fac-jan-aushadhi-btm', 'med-jan-amlodipine-5', 'in_stock', 320);
-  addInv('fac-jan-aushadhi-btm', 'med-ors-electral', 'in_stock', 500);
+  // 3. Pradhan Mantri Jan Aushadhi Kendra (Fresh <24h Generic Center)
+  addInv('fac-jan-aushadhi-btm', 'med-jan-paracetamol-650', 'in_stock', 400, 1);
+  addInv('fac-jan-aushadhi-btm', 'med-jan-azithromycin-500', 'in_stock', 250, 2);
+  addInv('fac-jan-aushadhi-btm', 'med-jan-metformin-500', 'in_stock', 300, 3);
+  addInv('fac-jan-aushadhi-btm', 'med-jan-amoxicillin-500', 'in_stock', 200, 2);
+  addInv('fac-jan-aushadhi-btm', 'med-jan-cetirizine-10', 'in_stock', 350, 4);
+  addInv('fac-jan-aushadhi-btm', 'med-jan-omeprazole-20', 'in_stock', 280, 5);
+  addInv('fac-jan-aushadhi-btm', 'med-jan-amlodipine-5', 'in_stock', 320, 2);
+  addInv('fac-jan-aushadhi-btm', 'med-ors-electral', 'in_stock', 500, 1);
 
-  // 4. Government PHC Dispensary (Free Public Supply)
-  addInv('fac-phc-dispensary', 'med-dolo-650', 'in_stock', 250);
-  addInv('fac-phc-dispensary', 'med-jan-paracetamol-650', 'in_stock', 500);
-  addInv('fac-phc-dispensary', 'med-jan-metformin-500', 'in_stock', 300);
-  addInv('fac-phc-dispensary', 'med-jan-amoxicillin-500', 'in_stock', 180);
-  addInv('fac-phc-dispensary', 'med-jan-cetirizine-10', 'in_stock', 400);
-  addInv('fac-phc-dispensary', 'med-jan-omeprazole-20', 'in_stock', 250);
-  addInv('fac-phc-dispensary', 'med-jan-amlodipine-5', 'in_stock', 300);
-  addInv('fac-phc-dispensary', 'med-ors-electral', 'in_stock', 600);
+  // 4. Government PHC Dispensary (Free ₹0 Public Supply, Fresh)
+  addInv('fac-phc-dispensary', 'med-dolo-650', 'in_stock', 250, 4);
+  addInv('fac-phc-dispensary', 'med-jan-paracetamol-650', 'in_stock', 500, 4);
+  addInv('fac-phc-dispensary', 'med-jan-metformin-500', 'in_stock', 300, 6);
+  addInv('fac-phc-dispensary', 'med-jan-amoxicillin-500', 'in_stock', 180, 6);
+  addInv('fac-phc-dispensary', 'med-jan-cetirizine-10', 'in_stock', 400, 5);
+  addInv('fac-phc-dispensary', 'med-jan-omeprazole-20', 'in_stock', 250, 5);
+  addInv('fac-phc-dispensary', 'med-jan-amlodipine-5', 'in_stock', 300, 8);
+  addInv('fac-phc-dispensary', 'med-ors-electral', 'in_stock', 600, 3);
 
-  // 5. LifeLine 24/7 Medical Shop (Emergency Store)
-  addInv('fac-lifeline-247', 'med-dolo-650', 'in_stock', 300);
-  addInv('fac-lifeline-247', 'med-azithral-500', 'in_stock', 100);
-  addInv('fac-lifeline-247', 'med-mox-500', 'in_stock', 90);
-  addInv('fac-lifeline-247', 'med-cetzine-10', 'in_stock', 150);
-  addInv('fac-lifeline-247', 'med-omez-20', 'in_stock', 120);
-  addInv('fac-lifeline-247', 'med-asthalin-inhaler', 'in_stock', 25);
-  addInv('fac-lifeline-247', 'med-ors-electral', 'in_stock', 250);
+  // 5. LifeLine 24/7 Medical Shop (Aging 24-48h records)
+  addInv('fac-lifeline-247', 'med-dolo-650', 'in_stock', 300, 32); // Aging (32h)
+  addInv('fac-lifeline-247', 'med-azithral-500', 'in_stock', 100, 29); // Aging (29h)
+  addInv('fac-lifeline-247', 'med-mox-500', 'in_stock', 90, 35); // Aging (35h)
+  addInv('fac-lifeline-247', 'med-cetzine-10', 'in_stock', 150, 27); // Aging (27h)
+  addInv('fac-lifeline-247', 'med-omez-20', 'in_stock', 120, 40); // Aging (40h)
+  addInv('fac-lifeline-247', 'med-asthalin-inhaler', 'in_stock', 25, 31); // Aging (31h)
+  addInv('fac-lifeline-247', 'med-ors-electral', 'in_stock', 250, 26); // Aging (26h)
 
-  // 6. RV Campus Medical Store
-  addInv('fac-1793161494858-6a1g', 'med-dolo-650', 'in_stock', 90);
-  addInv('fac-1793161494858-6a1g', 'med-calpol-650', 'in_stock', 45);
-  addInv('fac-1793161494858-6a1g', 'med-cetzine-10', 'in_stock', 70);
-  addInv('fac-1793161494858-6a1g', 'med-ors-electral', 'in_stock', 120);
-  addInv('fac-1793161494858-6a1g', 'med-omez-20', 'low', 10);
+  // 6. RV Campus Medical Store (Stale >48h records to demonstrate Stale caution UI & ranking demotion)
+  addInv('fac-1793161494858-6a1g', 'med-dolo-650', 'in_stock', 90, 72); // Stale (72h)
+  addInv('fac-1793161494858-6a1g', 'med-calpol-650', 'in_stock', 45, 96); // Stale (96h)
+  addInv('fac-1793161494858-6a1g', 'med-cetzine-10', 'in_stock', 70, 84); // Stale (84h)
+  addInv('fac-1793161494858-6a1g', 'med-ors-electral', 'in_stock', 120, 60); // Stale (60h)
+  addInv('fac-1793161494858-6a1g', 'med-omez-20', 'low', 10, 78); // Stale (78h)
 
   await Inventory.insertMany(inventories);
 
@@ -670,11 +693,13 @@ async function seed() {
   ];
   await FacilityService.insertMany(facServices);
 
-  console.log('--- Seeding Active Verified Demo Reservation & Feedback ---');
+  console.log('--- Seeding Active Verified Demo Reservation & Feedback [demo data] ---');
   const demoRes = await Reservation.create({
     id: 'res-demo-active',
     code: '822617',
+    access_secret: crypto.randomBytes(24).toString('hex'),
     user_id: 'usr-patient-1',
+    patient_nickname: 'Ramesh (Demo)',
     facility_id: 'fac-city-chemist-jayanagar',
     medicine_id: 'med-dolo-650',
     quantity: 2,
@@ -690,16 +715,15 @@ async function seed() {
     reservation_id: 'res-demo-active',
     was_available: true,
     rating: 5,
-    comment: 'Medicine was held exactly as promised. Very fast pickup with the 6-digit code!',
+    comment: 'Demo data: Medicine was held as promised.',
     created_at: now
   });
 
   console.log(`=======================================================`);
-  console.log(`✅ MongoDB Seed Completed Successfully!`);
+  console.log(`✅ MongoDB Seed Completed Successfully! [DEMO DATA]`);
   console.log(`   Facilities: ${facilities.length}`);
-  console.log(`   Medicines: ${medicines.length} (with Vernacular & Symptom Tags)`);
-  console.log(`   Inventories: ${inventories.length} (100% Fresh & Live)`);
-  console.log(`   Diagnostic Services: ${services.length}`);
+  console.log(`   Medicines: ${medicines.length} (includes 1 unstocked medicine for 'unknown' status demo)`);
+  console.log(`   Inventories: ${inventories.length} (Fresh <24h, Aging 24-48h, Stale >48h mix)`);
   console.log(`   Demo 6-Digit Pickup Code: 822617`);
   console.log(`=======================================================`);
   process.exit(0);
