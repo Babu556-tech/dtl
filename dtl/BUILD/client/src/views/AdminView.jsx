@@ -35,7 +35,9 @@ export default function AdminView({ user, onUserLogin }) {
   });
 
   useEffect(() => {
-    loadAdminData();
+    if (user && user.role === 'admin') {
+      loadAdminData();
+    }
   }, [user]);
 
   const loadAdminData = async () => {

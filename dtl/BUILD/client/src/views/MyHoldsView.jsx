@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient } from '../services/api';
+import FeedbackModal from '../components/FeedbackModal';
 import {
   Ticket, Clock, MapPin, Navigation, Phone, CheckCircle2,
-  AlertCircle, Trash2, ArrowRight, Pill, ExternalLink, RefreshCw
+  AlertCircle, Trash2, ArrowRight, Pill, ExternalLink, RefreshCw, ThumbsUp
 } from 'lucide-react';
 
 export default function MyHoldsView({ t, onNavigateSearch }) {
   const [holds, setHolds] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeFeedbackHold, setActiveFeedbackHold] = useState(null);
 
   const loadHolds = () => {
     try {
@@ -300,6 +302,19 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                         <span>{t?.btn_call_store || 'Call Store'}</span>
                       </a>
                     )}
+
+                    {/* Verify / Feedback */}
+                    {hold.facility_id && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveFeedbackHold(hold)}
+                        className="btn-secondary"
+                        style={{ padding: '6px 12px', fontSize: '12px', borderRadius: '8px' }}
+                      >
+                        <ThumbsUp size={13} color="#059669" />
+                        <span>Verify Stock</span>
+                      </button>
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -345,6 +360,20 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
             );
           })}
         </div>
+      )}
+
+      {activeFeedbackHold && (
+        <FeedbackModal
+          facility={{
+            id: activeFeedbackHold.facility_id,
+            name: activeFeedbackHold.facility_name,
+            address: activeFeedbackHold.facility_address
+          }}
+          reservation={{ id: activeFeedbackHold.id }}
+          onClose={() => setActiveFeedbackHold(null)}
+          onSuccess={() => {}}
+          t={t}
+        />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pill, Building2, Ticket, Globe, LogOut, Search } from 'lucide-react';
+import { Pill, Building2, Ticket, Globe, LogOut, Search, ShieldCheck } from 'lucide-react';
 
 export default function Navbar({
   currentRole,
@@ -133,6 +133,30 @@ export default function Navbar({
             <Ticket size={14} />
             <span>{t?.nav_my_passes || 'My Passes'}</span>
           </button>
+
+          {/* Admin Portal (shown when signed in as seeded admin) */}
+          {activeUser?.role === 'admin' && (
+            <button
+              onClick={() => onSelectRole('admin')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                background: currentRole === 'admin' ? '#ffffff' : 'transparent',
+                color: currentRole === 'admin' ? '#0284c7' : '#64748b',
+                fontWeight: currentRole === 'admin' ? 700 : 500,
+                fontSize: '13px',
+                cursor: 'pointer',
+                boxShadow: currentRole === 'admin' ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none'
+              }}
+            >
+              <ShieldCheck size={14} />
+              <span>{t?.nav_admin || 'Admin Panel'}</span>
+            </button>
+          )}
         </nav>
 
         {/* Right Section: Language & Account */}

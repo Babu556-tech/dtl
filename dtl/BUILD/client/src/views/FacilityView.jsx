@@ -700,8 +700,20 @@ export default function FacilityView({ t, user, onUserLogin }) {
             <span className={activeFacility?.type === 'govt_hospital' || activeFacility?.type === 'phc' ? 'badge-phc' : activeFacility?.type === 'jan_aushadhi' ? 'badge-janaushadhi' : 'badge-retail'}>
               {getFacilityTypeLabel(activeFacility?.type)}
             </span>
-            <span style={{ fontSize: '11px', background: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', padding: '2px 8px', borderRadius: '6px', fontWeight: 600 }}>
-              ✓ Verified Facility
+            <span style={{
+              fontSize: '11px',
+              background: activeFacility?.status === 'verified' ? '#ecfdf5' : activeFacility?.status === 'suspended' ? '#fef2f2' : '#fef3c7',
+              color: activeFacility?.status === 'verified' ? '#065f46' : activeFacility?.status === 'suspended' ? '#991b1b' : '#92400e',
+              border: `1px solid ${activeFacility?.status === 'verified' ? '#a7f3d0' : activeFacility?.status === 'suspended' ? '#fecaca' : '#fcd34d'}`,
+              padding: '2px 8px',
+              borderRadius: '6px',
+              fontWeight: 600
+            }}>
+              {activeFacility?.status === 'verified'
+                ? (t?.fac_verified_badge || '✓ Verified Facility')
+                : activeFacility?.status === 'suspended'
+                ? '✕ Suspended'
+                : '⏳ Pending Admin Verification'}
             </span>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '14px', fontSize: '13px', color: '#64748b', marginTop: '6px' }}>

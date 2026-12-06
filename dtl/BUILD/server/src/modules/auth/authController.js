@@ -198,9 +198,9 @@ const authController = {
             location: { type: 'Point', coordinates: [fLng, fLat] },
             phone: fPhone,
             hours: { monday_friday: '09:00 - 21:00', saturday: '09:00 - 21:00', sunday: '10:00 - 14:00' },
-            status: 'verified',
-            reliability_score: 95.0,
-            verified_at: new Date(),
+            status: 'pending',
+            reliability_score: 90.0,
+            verified_at: null,
             staff_members: [{ user_id: newUserId, staff_role: 'owner' }]
           });
         } else {

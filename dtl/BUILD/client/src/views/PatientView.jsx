@@ -4,11 +4,12 @@ import MapComponent from '../components/MapComponent';
 import AlternativesModal from '../components/AlternativesModal';
 import ReservationModal from '../components/ReservationModal';
 import FeedbackModal from '../components/FeedbackModal';
+import ReportModal from '../components/ReportModal';
 import {
   Search, Mic, MicOff, MapPin, Navigation, Phone, Clock,
   ShieldCheck, AlertCircle, Sparkles, Filter, ChevronRight,
   RefreshCw, CheckCircle2, AlertTriangle, Pill, Ticket, Map as MapIcon,
-  ArrowRight, ExternalLink, Microscope, Stethoscope, Building2
+  ArrowRight, ExternalLink, Microscope, Stethoscope, Building2, ThumbsUp, AlertOctagon
 } from 'lucide-react';
 
 const ENABLE_DIAGNOSTICS = import.meta.env.VITE_ENABLE_DIAGNOSTICS === 'true';
@@ -43,6 +44,8 @@ export default function PatientView({
   // Modals state
   const [activeReservationItem, setActiveReservationItem] = useState(null);
   const [activeAlternativesMed, setActiveAlternativesMed] = useState(null);
+  const [activeFeedbackItem, setActiveFeedbackItem] = useState(null);
+  const [activeReportItem, setActiveReportItem] = useState(null);
 
   // Detect location on mount
   useEffect(() => {
@@ -647,12 +650,15 @@ export default function PatientView({
                     <div style={{ minWidth: '220px', flex: '1 1 260px' }}>
                       {fac ? (
                         <>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <span style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
                               {fac.name}
                             </span>
                             <span className={fac.type === 'govt_hospital' || fac.type === 'phc' ? 'badge-phc' : fac.type === 'jan_aushadhi' ? 'badge-janaushadhi' : 'badge-retail'}>
                               {getFacilityTypeLabel(fac.type)}
+                            </span>
+                            <span style={{ fontSize: '11px', background: '#eff6ff', color: '#1d4ed8', padding: '2px 7px', borderRadius: '6px', fontWeight: 700 }}>
+                              ⭐ {fac.reliability_score ?? 90}% Trust
                             </span>
                           </div>
 
@@ -713,7 +719,7 @@ export default function PatientView({
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         {fac?.latitude && fac?.longitude && (
                           <a
                             href={`https://www.google.com/maps/dir/?api=1&destination=${fac.latitude},${fac.longitude}`}
@@ -736,6 +742,30 @@ export default function PatientView({
                           >
                             <Phone size={13} color="#0f766e" />
                           </a>
+                        )}
+
+                        {fac?.id && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setActiveFeedbackItem(res)}
+                              className="btn-secondary"
+                              style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '8px' }}
+                              title="Verify availability / give feedback"
+                            >
+                              <ThumbsUp size={13} color="#059669" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setActiveReportItem(res)}
+                              className="btn-secondary"
+                              style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '8px' }}
+                              title="Report incorrect availability"
+                            >
+                              <AlertOctagon size={13} color="#dc2626" />
+                            </button>
+                          </>
                         )}
 
                         <button
@@ -916,6 +946,27 @@ export default function PatientView({
             setActiveReservationItem(altItem);
           }}
           t={t}
+        />
+      )}
+
+      {/* FEEDBACK MODAL (TRUST LOOP) */}
+      {activeFeedbackItem?.facility && (
+        <FeedbackModal
+          facility={activeFeedbackItem.facility}
+          reservation={null}
+          onClose={() => setActiveFeedbackItem(null)}
+          onSuccess={() => executeSearch(searchQuery, userLocation, searchMode, facilityType, inStockOnly)}
+          t={t}
+        />
+      )}
+
+      {/* REPORT INCORRECT AVAILABILITY MODAL */}
+      {activeReportItem?.facility && (
+        <ReportModal
+          facility={activeReportItem.facility}
+          medicine={activeReportItem.medicine}
+          onClose={() => setActiveReportItem(null)}
+          onSuccess={() => executeSearch(searchQuery, userLocation, searchMode, facilityType, inStockOnly)}
         />
       )}
     </div>

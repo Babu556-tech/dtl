@@ -3,6 +3,7 @@ import Navbar from './components/Navbar';
 import PatientView from './views/PatientView';
 import FacilityView from './views/FacilityView';
 import MyHoldsView from './views/MyHoldsView';
+import AdminView from './views/AdminView';
 import { translations } from './i18n/translations';
 import { apiClient } from './services/api';
 
@@ -31,6 +32,7 @@ export default function App() {
     if (savedUser) {
       setUser(savedUser);
       if (savedUser.role === 'staff') setCurrentRole('facility');
+      else if (savedUser.role === 'admin') setCurrentRole('admin');
     }
   }, []);
 
@@ -84,6 +86,16 @@ export default function App() {
             onNavigateSearch={() => setCurrentRole('patient')}
           />
         )}
+
+        {currentRole === 'admin' && (
+          <AdminView
+            user={user}
+            onUserLogin={(loggedInAdmin) => {
+              setUser(loggedInAdmin);
+              setCurrentRole('admin');
+            }}
+          />
+        )}
       </main>
 
       {/* Professional Product Footer */}
@@ -116,6 +128,23 @@ export default function App() {
             <span>{t.footer_mongo || 'Real MongoDB Persistence'}</span>
             <span>•</span>
             <span>{t.footer_no_mock || 'No Pre-Canned Mock Data'}</span>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setCurrentRole('admin')}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#0f766e',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textDecoration: 'underline',
+                fontSize: '12px',
+                padding: 0
+              }}
+            >
+              {t.nav_admin || 'Admin Panel'}
+            </button>
           </div>
         </div>
       </footer>

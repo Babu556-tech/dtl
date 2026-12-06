@@ -218,11 +218,11 @@ const searchController = {
         const distanceKm = haversineDistance(userLat, userLng, facility.latitude, facility.longitude);
         const freshness = calculateFreshness(item.last_updated);
 
-        // Compute 4-Factor Ranking Score (stale stock is heavily penalized so it never outranks fresh verified stock)
+        // Compute 4-Factor Ranking Score (stale stock never gets a reliability boost or outranks fresh stock)
         const normDistance = Math.max(0, 1 - Math.min(distanceKm, 25) / 25);
         const availScore = item.status === 'in_stock' ? 1.0 : (item.status === 'low' ? 0.5 : 0.0);
         const freshScore = freshness.state === 'fresh' ? 1.0 : (freshness.state === 'aging' ? 0.65 : 0.05);
-        const relScore = (facility.reliability_score || 95) / 100;
+        const relScore = freshness.state === 'stale' ? 0 : ((facility.reliability_score || 90) / 100);
 
         let totalScore =
           (normDistance * RANKING_WEIGHTS.DISTANCE) +
@@ -230,7 +230,7 @@ const searchController = {
           (freshScore * RANKING_WEIGHTS.FRESHNESS) +
           (relScore * RANKING_WEIGHTS.RELIABILITY);
 
-        // Ensure stale stock cannot appear above fresh/aging in-stock options
+        // Ensure stale stock cannot appear above fresh/aging in-stock options or appear confident
         if (freshness.state === 'stale') {
           totalScore = Math.min(totalScore, 0.35);
         }

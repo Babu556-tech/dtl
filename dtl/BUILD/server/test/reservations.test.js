@@ -78,9 +78,13 @@ test.before(async () => {
   staff2Token = reg2.accessToken;
   staff2Id = reg2.user.id;
 
-  // Store actual facility IDs on global test state
+  // Store actual facility IDs on global test state and mark verified for reservation tests
   global.__p3Fac1 = actualFac1;
   global.__p3Fac2 = reg2.facilities[0].id;
+  await Facility.updateMany(
+    { id: { $in: [global.__p3Fac1, global.__p3Fac2] } },
+    { $set: { status: 'verified', verified_at: new Date() } }
+  );
 });
 
 test.after(async () => {

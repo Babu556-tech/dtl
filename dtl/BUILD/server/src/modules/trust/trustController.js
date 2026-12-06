@@ -6,20 +6,22 @@ async function recomputeReliabilityScore(facilityId) {
     let feedbackScore = 90;
     if (feedbackList.length > 0) {
       const positiveCount = feedbackList.filter(f => f.was_available).length;
-      feedbackScore = (positiveCount / feedbackList.length) * 100;
+      const positivePct = (positiveCount / feedbackList.length) * 100;
+      const avgRatingPct = (feedbackList.reduce((sum, f) => sum + (f.rating || 5), 0) / feedbackList.length) * 20;
+      feedbackScore = (positivePct * 0.7) + (avgRatingPct * 0.3);
     }
 
     const reservations = await Reservation.find({ facility_id: facilityId }).lean();
     let resScore = 85;
     if (reservations.length > 0) {
       const rejectedCount = reservations.filter(r => r.status === 'rejected').length;
-      resScore = Math.max(50, 100 - (rejectedCount / reservations.length) * 40);
+      resScore = Math.max(40, 100 - (rejectedCount / reservations.length) * 40);
     }
 
     const openReportsCount = await Report.countDocuments({ facility_id: facilityId, status: 'open' });
-    const penalty = Math.min(30, openReportsCount * 8);
+    const penalty = Math.min(40, openReportsCount * 10);
 
-    const computedScore = Math.max(20, Math.min(100, Math.round((feedbackScore * 0.5) + (resScore * 0.3) + 20 - penalty)));
+    const computedScore = Math.max(15, Math.min(100, Math.round((feedbackScore * 0.55) + (resScore * 0.25) + 20 - penalty)));
 
     await Facility.updateOne({ id: facilityId }, { $set: { reliability_score: computedScore } });
     return computedScore;
