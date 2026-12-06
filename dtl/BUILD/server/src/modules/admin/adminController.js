@@ -172,29 +172,17 @@ const adminController = {
     }
   },
 
-  // Run sweep
+  // Run sweep (reuses idempotent sweeper job)
   async triggerSweep(req, res) {
     try {
+      const { runSweep } = require('../../jobs/sweeper');
       const now = new Date();
-
-      const expiredHolds = await Reservation.find({
-        status: { $in: ['pending', 'confirmed'] },
-        hold_expires_at: { $lte: now }
-      });
-
-      for (const h of expiredHolds) {
-        await Inventory.updateOne(
-          { facility_id: h.facility_id, medicine_id: h.medicine_id },
-          { $inc: { reserved_quantity: -h.quantity } }
-        );
-        h.status = 'expired';
-        await h.save();
-      }
+      const expiredCount = await runSweep();
 
       return res.json({
         success: true,
         message: 'System sweep executed',
-        holds_expired: expiredHolds.length,
+        holds_expired: expiredCount,
         timestamp: now.toISOString()
       });
     } catch (err) {

@@ -12,9 +12,8 @@ export default function ReservationModal({ item, user, onUserLogin, onClose, onS
   const [confirmedReservation, setConfirmedReservation] = useState(null);
   const [copied, setCopied] = useState(false);
 
-  // Guest details for frictionless hold
-  const [patientName, setPatientName] = useState(user?.name || user?.username || 'Citizen');
-  const [patientPhone, setPatientPhone] = useState(user?.phone || '');
+  // Minimal optional nickname only (per minimal-data decision; no phone/login required)
+  const [nickname, setNickname] = useState(user?.name || user?.username || '');
 
   // Live countdown timer state (4 hours in seconds = 14400)
   const [secondsRemaining, setSecondsRemaining] = useState(14400);
@@ -43,48 +42,37 @@ export default function ReservationModal({ item, user, onUserLogin, onClose, onS
     setSubmitting(true);
     setError(null);
     try {
-      // 1. If not authenticated, ensure guest patient session
-      if (!apiClient.getToken()) {
-        const guestUser = {
-          id: 'usr-guest-' + Date.now().toString().slice(-6),
-          username: `guest_${Date.now().toString().slice(-4)}`,
-          name: patientName.trim() || 'Guest Citizen',
-          role: 'patient',
-          phone: patientPhone.trim() || '+919800000000'
-        };
-        apiClient.setUser(guestUser);
-        if (onUserLogin) onUserLogin(guestUser);
+      const res = await apiClient.createReservation(facility.id, medicine.id, quantity, nickname);
+      const r = res.reservation;
+      if (!r || !r.pickup_code) {
+        throw new Error('Reservation failed: invalid server response');
       }
-
-      // 2. Call backend reservation endpoint
-      const res = await apiClient.createReservation(facility.id, medicine.id, quantity);
-      const r = res.reservation || {};
-
-      const finalCode = r.pickup_code || r.code || Math.floor(100000 + Math.random() * 900000).toString();
-      const expiry = r.expires_at || r.hold_expires_at || new Date(Date.now() + 4 * 3600000).toISOString();
 
       const reservationData = {
         ...r,
-        code: finalCode,
-        pickup_code: finalCode,
-        facility_name: facility.name || r.facility_name,
-        facility_address: facility.address || r.facility_address,
-        facility_phone: facility.phone || r.facility_phone,
-        medicine_name: medicine.brand_name || r.medicine_name,
-        generic_name: medicine.generic_name || r.generic_name,
-        expires_at: expiry,
-        hold_expires_at: expiry,
-        quantity
+        code: r.code || r.pickup_code,
+        pickup_code: r.pickup_code || r.code,
+        access_secret: r.access_secret,
+        facility_id: r.facility_id || facility.id,
+        facility_name: r.facility_name || facility.name,
+        facility_address: r.facility_address || facility.address,
+        facility_phone: r.facility_phone || facility.phone,
+        medicine_id: r.medicine_id || medicine.id,
+        medicine_name: r.medicine_name || medicine.brand_name,
+        generic_name: r.generic_name || medicine.generic_name,
+        expires_at: r.expires_at || r.hold_expires_at,
+        hold_expires_at: r.hold_expires_at || r.expires_at,
+        quantity: r.quantity || quantity
       };
 
       setConfirmedReservation(reservationData);
 
-      // Save to localStorage so patient can see their active hold anytime
+      // Save hold + access_secret locally so patient can view/cancel without an account
       try {
         const existingHolds = JSON.parse(localStorage.getItem('swasthya_active_holds') || '[]');
         existingHolds.unshift(reservationData);
         localStorage.setItem('swasthya_active_holds', JSON.stringify(existingHolds));
-      } catch (e) {}
+      } catch {}
 
       if (onSuccess) onSuccess(reservationData);
     } catch (err) {
@@ -257,50 +245,29 @@ export default function ReservationModal({ item, user, onUserLogin, onClose, onS
                 </div>
               </div>
 
-              {/* Patient Quick Name / Phone (Zero Friction) */}
+              {/* Optional Nickname Only (No phone/login required) */}
               <div style={{ marginBottom: '20px', background: '#f0fdf4', padding: '14px', borderRadius: '12px', border: '1px solid #bbf7d0' }}>
                 <div style={{ fontSize: '12px', fontWeight: 800, color: '#166534', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <User size={14} />
-                  <span>{t?.res_customer_details || 'Customer Details for Store Pickup'}</span>
+                  <span>{t?.res_customer_details || 'Pickup Nickname (Optional)'}</span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                  <div>
-                    <input
-                      type="text"
-                      placeholder={t?.res_name_placeholder || 'Your Name'}
-                      value={patientName}
-                      onChange={(e) => setPatientName(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '8px 12px',
-                        background: '#ffffff',
-                        border: '1px solid #86efac',
-                        borderRadius: '8px',
-                        fontSize: '12px',
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <input
-                      type="tel"
-                      placeholder={t?.res_phone_placeholder || 'Mobile Phone (for SMS)'}
-                      value={patientPhone}
-                      onChange={(e) => setPatientPhone(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '8px 12px',
-                        background: '#ffffff',
-                        border: '1px solid #86efac',
-                        borderRadius: '8px',
-                        fontSize: '12px',
-                        outline: 'none',
-                        boxSizing: 'border-box'
-                      }}
-                    />
-                  </div>
-                </div>
+                <input
+                  type="text"
+                  maxLength={40}
+                  placeholder={t?.res_name_placeholder || 'Optional nickname for store pickup (no login or phone needed)'}
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    background: '#ffffff',
+                    border: '1px solid #86efac',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    outline: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                />
               </div>
 
               {/* Concurrency Lock Assurance */}

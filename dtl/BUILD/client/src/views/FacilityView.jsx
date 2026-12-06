@@ -218,7 +218,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
     if (!code) return;
     setDispenseStatus(null);
     try {
-      const res = await apiClient.collectReservation('code', code);
+      const res = await apiClient.collectReservation('code', code, activeFacility?.id || null);
       setDispenseStatus({ success: true, message: res.message || `Code [ ${code} ] verified & processed successfully!` });
       setPickupCodeInput('');
       if (activeFacility) refreshAllData(activeFacility.id);
@@ -1189,7 +1189,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
                         </span>
                       </div>
                       <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                        Patient: {res.patient_name || res.user_name || 'Walk-in Patient'} • Phone: {res.patient_phone || res.phone || 'On file'}
+                        Patient: {res.patient_nickname || res.patient_name || res.user_name || 'Guest Patient'} • Status: {res.status}
                       </div>
                     </div>
 

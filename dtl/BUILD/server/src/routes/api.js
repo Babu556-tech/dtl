@@ -123,7 +123,7 @@ router.post('/reservations/:id/cancel', optionalAuth, reservationsController.can
 router.get('/facilities/:id/reservations', authenticate, requireFacilityStaff, reservationsController.getFacilityReservations);
 router.post('/reservations/:id/confirm', authenticate, reservationsController.confirmReservation);
 router.post('/reservations/:id/reject', authenticate, reservationsController.rejectReservation);
-router.post('/reservations/:id/collect', optionalAuth, reservationsController.collectReservation);
+router.post('/reservations/:id/collect', authenticate, reservationsController.collectReservation);
 
 // --- Trust Loop: Feedback, Reports, Alerts ---
 router.post('/feedback', optionalAuth, trustController.submitFeedback);

@@ -54,7 +54,23 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
       const filtered = existing.filter(h => (h.code !== codeOrId && h.pickup_code !== codeOrId && h.id !== codeOrId));
       localStorage.setItem('swasthya_active_holds', JSON.stringify(filtered));
       setHolds(filtered);
-    } catch (e) {}
+    } catch {}
+  };
+
+  const handleCancelHold = async (hold) => {
+    try {
+      if (hold.id) {
+        await apiClient.cancelReservation(hold.id, hold.access_secret);
+      }
+      const existing = JSON.parse(localStorage.getItem('swasthya_active_holds') || '[]');
+      const updated = existing.map(h =>
+        (h.id === hold.id || h.code === hold.code) ? { ...h, status: 'cancelled' } : h
+      );
+      localStorage.setItem('swasthya_active_holds', JSON.stringify(updated));
+      setHolds(prev => prev.map(h => (h.id === hold.id || h.code === hold.code) ? { ...h, status: 'cancelled' } : h));
+    } catch (err) {
+      alert(err.message || 'Could not cancel hold');
+    }
   };
 
   const getRemainingTime = (expiryString) => {
@@ -157,6 +173,7 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
             const timeInfo = getRemainingTime(expiry);
             const status = hold.status || 'pending';
             const isDispensed = status === 'collected' || status === 'completed';
+            const isCancelled = status === 'cancelled';
 
             return (
               <div
@@ -164,7 +181,7 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                 style={{
                   background: '#ffffff',
                   borderRadius: '16px',
-                  border: isDispensed ? '1px solid #bbf7d0' : (timeInfo.expired ? '1px solid #fecaca' : '1.5px solid #0f766e'),
+                  border: isDispensed ? '1px solid #bbf7d0' : ((timeInfo.expired || isCancelled) ? '1px solid #fecaca' : '1.5px solid #0f766e'),
                   padding: '20px',
                   boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)',
                   display: 'flex',
@@ -194,15 +211,15 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
 
                   {/* 6-Digit Pickup Code Block */}
                   <div style={{
-                    background: isDispensed ? '#f0fdf4' : (timeInfo.expired ? '#fef2f2' : '#0f766e'),
-                    color: isDispensed ? '#166534' : (timeInfo.expired ? '#991b1b' : '#ffffff'),
+                    background: isDispensed ? '#f0fdf4' : ((timeInfo.expired || isCancelled) ? '#fef2f2' : '#0f766e'),
+                    color: isDispensed ? '#166534' : ((timeInfo.expired || isCancelled) ? '#991b1b' : '#ffffff'),
                     padding: '8px 16px',
                     borderRadius: '12px',
                     textAlign: 'center',
                     border: isDispensed ? '1px solid #86efac' : 'none'
                   }}>
                     <div style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700, opacity: 0.9 }}>
-                      {isDispensed ? (t?.status_dispensed || 'Dispensed') : (timeInfo.expired ? (t?.status_expired_code || 'Expired Code') : (t?.pickup_code_short || 'Pickup Code'))}
+                      {isDispensed ? (t?.status_dispensed || 'Dispensed') : isCancelled ? 'Cancelled' : (timeInfo.expired ? (t?.status_expired_code || 'Expired Code') : (t?.pickup_code_short || 'Pickup Code'))}
                     </div>
                     <div style={{ fontSize: '24px', fontWeight: 900, letterSpacing: '3px', fontFamily: 'monospace' }}>
                       {code}
@@ -285,24 +302,44 @@ export default function MyHoldsView({ t, onNavigateSearch }) {
                     )}
                   </div>
 
-                  <button
-                    onClick={() => handleRemoveHold(code)}
-                    title={t?.btn_clear_pass || 'Remove from device'}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: '#94a3b8',
-                      cursor: 'pointer',
-                      fontSize: '12px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '4px 8px'
-                    }}
-                  >
-                    <Trash2 size={13} />
-                    <span>{t?.btn_clear_pass || 'Clear Pass'}</span>
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {!isDispensed && !timeInfo.expired && status !== 'cancelled' && status !== 'expired' && hold.id && (
+                      <button
+                        onClick={() => handleCancelHold(hold)}
+                        style={{
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          color: '#b91c1c',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          padding: '5px 10px'
+                        }}
+                      >
+                        Cancel Hold
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => handleRemoveHold(code)}
+                      title={t?.btn_clear_pass || 'Remove from device'}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#94a3b8',
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px 8px'
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      <span>{t?.btn_clear_pass || 'Clear Pass'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );

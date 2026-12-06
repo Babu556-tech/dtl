@@ -154,10 +154,15 @@ export const apiClient = {
   },
 
   // Reservations
-  async createReservation(facilityId, medicineId, quantity = 1) {
+  async createReservation(facilityId, medicineId, quantity = 1, nickname = '') {
     return this.request('/reservations', {
       method: 'POST',
-      body: JSON.stringify({ facility_id: facilityId, medicine_id: medicineId, quantity })
+      body: JSON.stringify({
+        facility_id: facilityId,
+        medicine_id: medicineId,
+        quantity,
+        ...(nickname && nickname.trim() ? { nickname: nickname.trim() } : {})
+      })
     });
   },
 
@@ -165,8 +170,11 @@ export const apiClient = {
     return this.request('/me/reservations');
   },
 
-  async cancelReservation(id) {
-    return this.request(`/reservations/${id}/cancel`, { method: 'POST' });
+  async cancelReservation(id, secret) {
+    return this.request(`/reservations/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ secret })
+    });
   },
 
   // Facility Portal
@@ -257,10 +265,10 @@ export const apiClient = {
     });
   },
 
-  async collectReservation(resId, code) {
+  async collectReservation(resId, code, facilityId = null) {
     return this.request(`/reservations/${resId}/collect`, {
       method: 'POST',
-      body: JSON.stringify({ code })
+      body: JSON.stringify({ code, ...(facilityId ? { facility_id: facilityId } : {}) })
     });
   },
 

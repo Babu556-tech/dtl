@@ -3,48 +3,69 @@ const Notifier = require('../modules/notifications/notifier');
 
 async function runSweep() {
   const now = new Date();
+  let expiredCount = 0;
 
   try {
-    // 1. Expire reservations where hold deadline has passed
-    const expiredReservations = await Reservation.find({
+    // Find holds whose deadline has passed
+    const candidates = await Reservation.find({
       status: { $in: ['pending', 'confirmed'] },
       hold_expires_at: { $lte: now }
-    });
+    }).select('id').lean();
 
-    for (const r of expiredReservations) {
-      // Release held quantity
-      const inv = await Inventory.findOne({ facility_id: r.facility_id, medicine_id: r.medicine_id });
-      if (inv) {
-        inv.reserved_quantity = Math.max(0, (inv.reserved_quantity || 0) - r.quantity);
-        await inv.save();
-      }
+    for (const candidate of candidates) {
+      // Atomic conditional transition guarantees each reservation releases stock at most once
+      const expired = await Reservation.findOneAndUpdate(
+        {
+          id: candidate.id,
+          status: { $in: ['pending', 'confirmed'] },
+          hold_expires_at: { $lte: now }
+        },
+        { $set: { status: 'expired' } },
+        { new: true }
+      );
 
-      r.status = 'expired';
-      await r.save();
+      if (!expired) continue;
 
-      const med = await Medicine.findOne({ id: r.medicine_id }).lean();
-      const fac = await Facility.findOne({ id: r.facility_id }).lean();
+      await Inventory.findOneAndUpdate(
+        { facility_id: expired.facility_id, medicine_id: expired.medicine_id },
+        [
+          {
+            $set: {
+              reserved_quantity: {
+                $max: [0, { $subtract: [{ $ifNull: ['$reserved_quantity', 0] }, expired.quantity] }]
+              }
+            }
+          }
+        ],
+        { updatePipeline: true }
+      );
 
-      console.log(`[SWEEPER] Expired reservation ${r.id} (${r.code}) for medicine ${med?.brand_name || r.medicine_id}`);
+      expiredCount++;
 
-      // Notify patient
+      const med = await Medicine.findOne({ id: expired.medicine_id }).lean();
+      const fac = await Facility.findOne({ id: expired.facility_id }).lean();
+
+      console.log(`[SWEEPER] Expired reservation ${expired.id} (${expired.code}) for medicine ${med?.brand_name || expired.medicine_id}`);
+
       Notifier.send({
-        userId: r.user_id,
+        userId: expired.user_id,
         type: 'RESERVATION_EXPIRED',
         channel: 'sms',
         payload: {
           title: 'Hold Expired',
           message: `Your hold period for ${med?.brand_name || 'medicine'} at ${fac?.name || 'facility'} has expired and quantity released.`,
-          reservationId: r.id
+          reservationId: expired.id
         }
       }).catch(() => {});
     }
 
-    if (expiredReservations.length > 0) {
-      console.log(`[SWEEPER] Automatically cleared ${expiredReservations.length} expired reservations.`);
+    if (expiredCount > 0) {
+      console.log(`[SWEEPER] Automatically cleared ${expiredCount} expired reservations.`);
     }
+    return expiredCount;
   } catch (err) {
     console.error('[SWEEPER] Error during background sweep:', err);
+    return 0;
   }
 }
 

@@ -139,7 +139,9 @@ FacilityServiceSchema.index({ facility_id: 1, service_id: 1 }, { unique: true })
 const ReservationSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true, index: true },
   code: { type: String, required: true, unique: true, index: true },
+  access_secret: { type: String, required: true },
   user_id: { type: String, required: true, index: true },
+  patient_nickname: { type: String, default: null },
   facility_id: { type: String, required: true, index: true },
   medicine_id: { type: String, required: true, index: true },
   quantity: { type: Number, default: 1 },
