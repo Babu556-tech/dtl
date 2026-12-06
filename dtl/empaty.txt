@@ -1,0 +1,40 @@
+Dear students,
+Hope you all have completed your empathy phase
+
+DTL – Instructions for Empathy  maps, customer journey maps & Define Phase
+Dear Students,
+As part of the , you are required to complete the before moving forward to Ideation.1. Present Your Empathy Work to the Mentors
+Each team must be prepared to present to the mentors.
+During the presentation, you should be able to explain:
+Who is your target user?
+What did you learn from the users?
+What are their key ?
+What important observations emerged from the empathy maps?
+What common patterns or insights did you identify across users?
+Please ensure that your empathy maps are and not assumptions.2. Define Phase – To Be Completed in the Classroom
+The
+You should .
+The process to be followed in class is:
+3. Define Your Point of View (POV)
+Based on the empathy maps and insights presented, your team will identify the and formulate a clear .
+Your POV should clearly establish:
+
+The POV should be .4. Develop the How Might We (HMW) Questions in Class
+Once the POV has been defined, your team will formulate the , with mentor guidance.
+The HMW questions should:
+Directly emerge from your defined POV
+Focus on the identified user need
+Be open-ended
+Be neither too broad nor too solution-specific
+Create opportunities for multiple possible solutions
+Avoid embedding a particular technology or solution prematurely
+For example:
+
+
+5. Mentor Validation
+The mentors will review your:
+
+The purpose is to ensure that your problem definition is genuinely and not based on assumptions or a predetermined solution.Important
+Please come to the class with your ready for presentation.
+However, the after discussing your empathy findings with the mentors.
+Only after the should your team proceed to the .

@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 600" width="1100" height="600" style="background:#f8fafc; font-family:'Segoe UI',system-ui,sans-serif;">
+  <defs>
+    <filter id="cardShadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity="0.08" />
+    </filter>
+  </defs>
+
+  <!-- Title -->
+  <rect x="0" y="0" width="1100" height="70" fill="#0f766e" />
+  <text x="35" y="43" font-size="22" font-weight="bold" fill="#ffffff">Swasthya - Full-Stack Functional Prototype Architecture</text>
+  <text x="750" y="43" font-size="13" fill="#ccfbf1">Design Thinking Lab • RVCE</text>
+
+  <!-- Client Layer -->
+  <g transform="translate(50, 90)" filter="url(#cardShadow)">
+    <rect width="1000" height="120" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <rect width="1000" height="28" rx="10" fill="#f1f5f9"/>
+    <text x="20" y="19" font-size="12" font-weight="bold" fill="#334155">CLIENT LAYER (React 19 + Vite + Leaflet GIS)</text>
+    
+    <!-- Box 1 -->
+    <rect x="25" y="42" width="290" height="64" rx="6" fill="#f0fdf4" stroke="#16a34a"/>
+    <text x="40" y="65" font-size="13" font-weight="bold" fill="#166534">Citizen / Patient Portal</text>
+    <text x="40" y="85" font-size="11" fill="#15803d">Multilingual (EN/KN/HI) • Voice Mic • 4h Hold</text>
+
+    <!-- Box 2 -->
+    <rect x="350" y="42" width="290" height="64" rx="6" fill="#eff6ff" stroke="#2563eb"/>
+    <text x="365" y="65" font-size="13" font-weight="bold" fill="#1e40af">Chemist &amp; PHC Portal</text>
+    <text x="365" y="85" font-size="11" fill="#1d4ed8">1-Tap Stock Toggle • Excel Import • 6-Digit Desk</text>
+
+    <!-- Box 3 -->
+    <rect x="675" y="42" width="290" height="64" rx="6" fill="#faf5ff" stroke="#9333ea"/>
+    <text x="690" y="65" font-size="13" font-weight="bold" fill="#6b21a8">Admin &amp; Trust Analytics</text>
+    <text x="690" y="85" font-size="11" fill="#7e22ce">Verification rates • Stale stock monitor</text>
+  </g>
+
+  <!-- Connectors -->
+  <line x1="550" y1="210" x2="550" y2="245" stroke="#0f766e" stroke-width="3" stroke-dasharray="4,4"/>
+  <polygon points="545,245 550,255 555,245" fill="#0f766e" />
+
+  <!-- API Server Layer -->
+  <g transform="translate(50, 255)" filter="url(#cardShadow)">
+    <rect width="1000" height="150" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <rect width="1000" height="28" rx="10" fill="#f1f5f9"/>
+    <text x="20" y="19" font-size="12" font-weight="bold" fill="#334155">BACKEND REST API LAYER (Node.js + Express.js • Port 5000)</text>
+
+    <!-- Micro Modules -->
+    <rect x="25" y="45" width="175" height="85" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="35" y="68" font-size="12" font-weight="bold" fill="#0f172a">Search &amp; Ranking</text>
+    <text x="35" y="88" font-size="10" fill="#64748b">• 4-factor ranking</text>
+    <text x="35" y="104" font-size="10" fill="#64748b">• Haversine Geo distance</text>
+    <text x="35" y="118" font-size="10" fill="#64748b">• Salt &amp; alias lookup</text>
+
+    <rect x="220" y="45" width="175" height="85" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="230" y="68" font-size="12" font-weight="bold" fill="#0f172a">Reservations Engine</text>
+    <text x="230" y="88" font-size="10" fill="#64748b">• 6-digit code generator</text>
+    <text x="230" y="104" font-size="10" fill="#64748b">• 4-hour concurrency lock</text>
+    <text x="230" y="118" font-size="10" fill="#64748b">• Auto-dispense desk</text>
+
+    <rect x="415" y="45" width="175" height="85" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="425" y="68" font-size="12" font-weight="bold" fill="#0f172a">Alternatives Engine</text>
+    <text x="425" y="88" font-size="10" fill="#64748b">• Jan Aushadhi generic mapping</text>
+    <text x="425" y="104" font-size="10" fill="#64748b">• Salt strength equivalence</text>
+    <text x="425" y="118" font-size="10" fill="#64748b">• Price difference calculation</text>
+
+    <rect x="610" y="45" width="175" height="85" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="620" y="68" font-size="12" font-weight="bold" fill="#0f172a">Trust &amp; Verification</text>
+    <text x="620" y="88" font-size="10" fill="#64748b">• Community feedback loop</text>
+    <text x="620" y="104" font-size="10" fill="#64748b">• Weighted reliability scores</text>
+    <text x="620" y="118" font-size="10" fill="#64748b">• Freshness degradation</text>
+
+    <rect x="805" y="45" width="170" height="85" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="815" y="68" font-size="12" font-weight="bold" fill="#0f172a">Sweeper Daemon</text>
+    <text x="815" y="88" font-size="10" fill="#64748b">• 60-second background tick</text>
+    <text x="815" y="104" font-size="10" fill="#64748b">• Auto-releases expired holds</text>
+    <text x="815" y="118" font-size="10" fill="#64748b">• Stale stock flags</text>
+  </g>
+
+  <!-- Connectors -->
+  <line x1="550" y1="405" x2="550" y2="435" stroke="#0f766e" stroke-width="3" stroke-dasharray="4,4"/>
+  <polygon points="545,435 550,445 555,435" fill="#0f766e" />
+
+  <!-- Data Layer -->
+  <g transform="translate(50, 445)" filter="url(#cardShadow)">
+    <rect width="1000" height="110" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <rect width="1000" height="28" rx="10" fill="#065f46"/>
+    <text x="20" y="19" font-size="12" font-weight="bold" fill="#ffffff">DATABASE &amp; PERSISTENCE LAYER (MongoDB on Port 27017)</text>
+
+    <rect x="25" y="42" width="145" height="52" rx="6" fill="#ecfdf5" stroke="#059669"/>
+    <text x="35" y="65" font-size="11" font-weight="bold" fill="#065f46">Facilities</text>
+    <text x="35" y="82" font-size="10" fill="#047857">GPS GeoJSON coords</text>
+
+    <rect x="185" y="42" width="145" height="52" rx="6" fill="#ecfdf5" stroke="#059669"/>
+    <text x="195" y="65" font-size="11" font-weight="bold" fill="#065f46">Medicines</text>
+    <text x="195" y="82" font-size="10" fill="#047857">Brand, Salt, Kannada</text>
+
+    <rect x="345" y="42" width="145" height="52" rx="6" fill="#ecfdf5" stroke="#059669"/>
+    <text x="355" y="65" font-size="11" font-weight="bold" fill="#065f46">Inventories</text>
+    <text x="355" y="82" font-size="10" fill="#047857">Stock, LastUpdated</text>
+
+    <rect x="505" y="42" width="145" height="52" rx="6" fill="#ecfdf5" stroke="#059669"/>
+    <text x="515" y="65" font-size="11" font-weight="bold" fill="#065f46">Reservations</text>
+    <text x="515" y="82" font-size="10" fill="#047857">6-digit pickup code</text>
+
+    <rect x="665" y="42" width="145" height="52" rx="6" fill="#ecfdf5" stroke="#059669"/>
+    <text x="675" y="65" font-size="11" font-weight="bold" fill="#065f46">GenericGroups</text>
+    <text x="675" y="82" font-size="10" fill="#047857">Jan Aushadhi map</text>
+
+    <rect x="825" y="42" width="145" height="52" rx="6" fill="#ecfdf5" stroke="#059669"/>
+    <text x="835" y="65" font-size="11" font-weight="bold" fill="#065f46">Audit &amp; Feedback</text>
+    <text x="835" y="82" font-size="10" fill="#047857">Community trust log</text>
+  </g>
+</svg>

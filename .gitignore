@@ -1,0 +1,7 @@
+node_modules/
+**/node_modules/
+dtl/BUILD/client/dist/
+**/.env
+!**/.env.example
+*.log
+

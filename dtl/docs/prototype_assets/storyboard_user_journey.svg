@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" width="1200" height="650" style="background:#ffffff; font-family:'Segoe UI',system-ui,sans-serif;">
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="80" fill="#1e293b" />
+  <text x="40" y="42" font-size="22" font-weight="bold" fill="#ffffff">Design Thinking Phase 4: Prototyping - User Journey Storyboard</text>
+  <text x="40" y="66" font-size="13" fill="#94a3b8">Technique: Storyboarding &amp; Role-Play Flow • Illustrating Problem Resolution Before vs After</text>
+
+  <!-- Step 1 -->
+  <g transform="translate(40, 110)">
+    <rect width="260" height="480" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+    <rect width="260" height="35" rx="10" fill="#cbd5e1" />
+    <text x="15" y="23" font-size="12" font-weight="bold" fill="#0f172a">1. The Crisis &amp; Need (Home)</text>
+    <circle cx="130" cy="110" r="45" fill="#fee2e2"/>
+    <text x="110" y="118" font-size="28">🤒</text>
+    <text x="20" y="185" font-size="13" font-weight="bold" fill="#991b1b">Problem in Empathy Phase:</text>
+    <text x="20" y="210" font-size="12" fill="#475569">Patient prescribed vital medicine</text>
+    <text x="20" y="230" font-size="12" fill="#475569">(Dolo 650 / Augmentin).</text>
+    <text x="20" y="255" font-size="12" fill="#ef4444">• In past: 3 to 4 wasted trips</text>
+    <text x="20" y="275" font-size="12" fill="#ef4444">• Autowala fares wasted</text>
+    <text x="20" y="295" font-size="12" fill="#ef4444">• Medicines out of stock!</text>
+    <rect x="20" y="330" width="220" height="110" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="30" y="360" font-size="11" font-weight="bold" fill="#0f172a">Action in Swasthya App:</text>
+    <text x="30" y="385" font-size="11" fill="#334155">Patient opens Swasthya PWA,</text>
+    <text x="30" y="405" font-size="11" fill="#334155">speaks name in Kannada/Hindi,</text>
+    <text x="30" y="425" font-size="11" fill="#059669">GPS automatically locates stores.</text>
+  </g>
+
+  <!-- Step 2 -->
+  <g transform="translate(325, 110)">
+    <rect width="260" height="480" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+    <rect width="260" height="35" rx="10" fill="#cbd5e1" />
+    <text x="15" y="23" font-size="12" font-weight="bold" fill="#0f172a">2. Discovery &amp; Substitution</text>
+    <circle cx="130" cy="110" r="45" fill="#eff6ff"/>
+    <text x="110" y="118" font-size="28">🔍</text>
+    <text x="20" y="185" font-size="13" font-weight="bold" fill="#1e40af">Transparent Discovery:</text>
+    <text x="20" y="210" font-size="12" fill="#475569">• 4 store tiers shown clearly</text>
+    <text x="20" y="230" font-size="12" fill="#475569">• Live distance (0.8km away)</text>
+    <text x="20" y="250" font-size="12" fill="#16a34a">• Verified Fresh (&lt;24h ago)</text>
+    <text x="20" y="270" font-size="12" fill="#0284c7">• Jan Aushadhi generic alt:</text>
+    <text x="30" y="290" font-size="11" fill="#0369a1">Saves 70% cost on same salt!</text>
+    <rect x="20" y="330" width="220" height="110" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="30" y="360" font-size="11" font-weight="bold" fill="#0f172a">Prototype Verification:</text>
+    <text x="30" y="385" font-size="11" fill="#334155">Real-time Leaflet map pins</text>
+    <text x="30" y="405" font-size="11" fill="#334155">exact pharmacy GPS location</text>
+    <text x="30" y="425" font-size="11" fill="#059669">with 1-click turn directions.</text>
+  </g>
+
+  <!-- Step 3 -->
+  <g transform="translate(610, 110)">
+    <rect width="260" height="480" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+    <rect width="260" height="35" rx="10" fill="#cbd5e1" />
+    <text x="15" y="23" font-size="12" font-weight="bold" fill="#0f172a">3. 4-Hour Digital Lock Pass</text>
+    <circle cx="130" cy="110" r="45" fill="#ecfdf5"/>
+    <text x="110" y="118" font-size="28">🎟️</text>
+    <text x="20" y="185" font-size="13" font-weight="bold" fill="#065f46">Zero-Friction Reservation:</text>
+    <text x="20" y="210" font-size="12" fill="#475569">• 1 click generates 6-digit code</text>
+    <text x="20" y="230" font-size="12" fill="#475569">• Medicine reserved for 4 hours</text>
+    <text x="20" y="250" font-size="12" fill="#475569">• Pharmacy stock locked</text>
+    <rect x="30" y="270" width="200" height="40" rx="6" fill="#10b981"/>
+    <text x="55" y="297" font-size="20" font-weight="bold" fill="#ffffff">CODE: 822617</text>
+    <rect x="20" y="330" width="220" height="110" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="30" y="360" font-size="11" font-weight="bold" fill="#0f172a">Active Hold Guarantee:</text>
+    <text x="30" y="385" font-size="11" fill="#334155">Patient travels with peace of</text>
+    <text x="30" y="405" font-size="11" fill="#334155">mind knowing the stock cannot</text>
+    <text x="30" y="425" font-size="11" fill="#059669">be sold to anyone else.</text>
+  </g>
+
+  <!-- Step 4 -->
+  <g transform="translate(895, 110)">
+    <rect width="260" height="480" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+    <rect width="260" height="35" rx="10" fill="#cbd5e1" />
+    <text x="15" y="23" font-size="12" font-weight="bold" fill="#0f172a">4. Pickup, Dispense &amp; Trust</text>
+    <circle cx="130" cy="110" r="45" fill="#fdf4ff"/>
+    <text x="110" y="118" font-size="28">🤝</text>
+    <text x="20" y="185" font-size="13" font-weight="bold" fill="#701a75">At Pharmacy Counter:</text>
+    <text x="20" y="210" font-size="12" fill="#475569">• Pharmacist enters code 822617</text>
+    <text x="20" y="230" font-size="12" fill="#475569">• System verifies &amp; dispenses</text>
+    <text x="20" y="250" font-size="12" fill="#475569">• Stock count decrements live</text>
+    <text x="20" y="270" font-size="12" fill="#16a34a">• Patient confirms arrival</text>
+    <text x="20" y="290" font-size="12" fill="#059669">• Trust Score updates to 98%</text>
+    <rect x="20" y="330" width="220" height="110" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="30" y="360" font-size="11" font-weight="bold" fill="#0f172a">Outcome:</text>
+    <text x="30" y="385" font-size="11" fill="#15803d">Zero wasted trips!</text>
+    <text x="30" y="405" font-size="11" fill="#334155">Affordable medicine secured</text>
+    <text x="30" y="425" font-size="11" fill="#334155">in under 25 minutes total.</text>
+  </g>
+</svg>

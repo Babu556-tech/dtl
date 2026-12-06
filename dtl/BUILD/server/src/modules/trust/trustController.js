@@ -1,0 +1,155 @@
+const { Feedback, Report, StockAlert, Notification, Facility, Reservation } = require('../../db/mongo');
+
+async function recomputeReliabilityScore(facilityId) {
+  try {
+    const feedbackList = await Feedback.find({ facility_id: facilityId }).lean();
+    let feedbackScore = 90;
+    if (feedbackList.length > 0) {
+      const positiveCount = feedbackList.filter(f => f.was_available).length;
+      feedbackScore = (positiveCount / feedbackList.length) * 100;
+    }
+
+    const reservations = await Reservation.find({ facility_id: facilityId }).lean();
+    let resScore = 85;
+    if (reservations.length > 0) {
+      const rejectedCount = reservations.filter(r => r.status === 'rejected').length;
+      resScore = Math.max(50, 100 - (rejectedCount / reservations.length) * 40);
+    }
+
+    const openReportsCount = await Report.countDocuments({ facility_id: facilityId, status: 'open' });
+    const penalty = Math.min(30, openReportsCount * 8);
+
+    const computedScore = Math.max(20, Math.min(100, Math.round((feedbackScore * 0.5) + (resScore * 0.3) + 20 - penalty)));
+
+    await Facility.updateOne({ id: facilityId }, { $set: { reliability_score: computedScore } });
+    return computedScore;
+  } catch (err) {
+    console.error('[TRUST] Error recomputing score:', err);
+    return 85;
+  }
+}
+
+const trustController = {
+  // Submit feedback
+  async submitFeedback(req, res) {
+    try {
+      const { facility_id, reservation_id, was_available, rating = 5, comment = '' } = req.body;
+      const userId = req.user ? req.user.id : null;
+
+      if (!facility_id || was_available === undefined) {
+        return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Facility ID and availability status are required' } });
+      }
+
+      const feedbackId = 'fb-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
+      await Feedback.create({
+        id: feedbackId,
+        user_id: userId,
+        facility_id,
+        reservation_id: reservation_id || null,
+        was_available: Boolean(was_available),
+        rating: Math.min(5, Math.max(1, parseInt(rating, 10) || 5)),
+        comment: comment.trim()
+      });
+
+      const newScore = await recomputeReliabilityScore(facility_id);
+
+      return res.status(201).json({
+        success: true,
+        message: 'Feedback submitted. Thank you for making healthcare data reliable!',
+        new_facility_reliability: newScore
+      });
+    } catch (err) {
+      console.error('[TRUST] Feedback error:', err);
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Submit report
+  async submitReport(req, res) {
+    try {
+      const { facility_id, medicine_id, reason } = req.body;
+      const userId = req.user ? req.user.id : null;
+
+      if (!facility_id || !reason) {
+        return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Facility ID and reason are required' } });
+      }
+
+      const reportId = 'rep-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
+      await Report.create({
+        id: reportId,
+        user_id: userId,
+        facility_id,
+        medicine_id: medicine_id || null,
+        reason: reason.trim(),
+        status: 'open'
+      });
+
+      await recomputeReliabilityScore(facility_id);
+
+      return res.status(201).json({
+        success: true,
+        message: 'Report submitted. Our moderation team will investigate and verify within 24 hours.'
+      });
+    } catch (err) {
+      console.error('[TRUST] Report error:', err);
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Stock alert
+  async createStockAlert(req, res) {
+    try {
+      const { medicine_id, facility_id } = req.body;
+      const userId = req.user.id;
+
+      if (!medicine_id) {
+        return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Medicine ID is required' } });
+      }
+
+      const alertId = 'alt-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
+      await StockAlert.create({
+        id: alertId,
+        user_id: userId,
+        medicine_id,
+        facility_id: facility_id || null,
+        active: true
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: 'Stock alert registered. You will be notified the moment this item is verified in stock!'
+      });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Delete alert
+  async deleteStockAlert(req, res) {
+    try {
+      const { id } = req.params;
+      const userId = req.user.id;
+      await StockAlert.deleteOne({ id, user_id: userId });
+      return res.json({ success: true, message: 'Stock alert removed' });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Get notifications
+  async getNotifications(req, res) {
+    try {
+      const userId = req.user.id;
+      const notifications = await Notification.find({ user_id: userId })
+        .sort({ sent_at: -1 })
+        .limit(30)
+        .lean();
+
+      return res.json({ notifications });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  }
+};
+
+module.exports = trustController;
