@@ -10,6 +10,16 @@ const trustController = require('../modules/trust/trustController');
 const adminController = require('../modules/admin/adminController');
 
 const { authenticate, optionalAuth, requireRole, requireFacilityStaff } = require('../middleware/auth');
+const { ENABLE_DIAGNOSTICS } = require('../config/constants');
+
+function requireDiagnosticsEnabled(req, res, next) {
+  if (!ENABLE_DIAGNOSTICS) {
+    return res.status(404).json({
+      error: { code: 'FEATURE_DISABLED', message: 'Diagnostic services are disabled in this MVP' }
+    });
+  }
+  next();
+}
 
 // --- Health & Root Check ---
 router.get('/', (req, res) => {
@@ -87,7 +97,7 @@ router.get('/medicines', inventoryController.getAllMedicines);
 router.get('/search/medicines', searchController.searchMedicines);
 router.get('/medicines/suggest', searchController.suggestMedicines);
 router.get('/medicines/:id/alternatives', alternativesController.getAlternatives);
-router.get('/search/services', searchController.searchServices);
+router.get('/search/services', requireDiagnosticsEnabled, searchController.searchServices);
 router.get('/facilities/nearby', searchController.getNearbyFacilities);
 router.get('/facilities/:id', searchController.getFacilityById);
 
@@ -98,9 +108,9 @@ router.put('/facilities/:id/inventory/:medicineId', authenticate, requireFacilit
 router.delete('/facilities/:id/inventory/:medicineId', authenticate, requireFacilityStaff, inventoryController.deleteItem);
 router.post('/facilities/:id/inventory/bulk', authenticate, requireFacilityStaff, inventoryController.bulkUpdate);
 router.post('/facilities/:id/inventory/import', authenticate, requireFacilityStaff, inventoryController.importStock);
-router.get('/facilities/:id/services', authenticate, requireFacilityStaff, inventoryController.getFacilityServices);
-router.post('/facilities/:id/services', authenticate, requireFacilityStaff, inventoryController.addFacilityService);
-router.put('/facilities/:id/services/:serviceId', authenticate, requireFacilityStaff, inventoryController.updateService);
+router.get('/facilities/:id/services', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, inventoryController.getFacilityServices);
+router.post('/facilities/:id/services', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, inventoryController.addFacilityService);
+router.put('/facilities/:id/services/:serviceId', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, inventoryController.updateService);
 router.put('/facilities/:id/hours', authenticate, requireFacilityStaff, inventoryController.updateHours);
 router.get('/facilities/:id/history', authenticate, requireFacilityStaff, inventoryController.getUploadHistory);
 

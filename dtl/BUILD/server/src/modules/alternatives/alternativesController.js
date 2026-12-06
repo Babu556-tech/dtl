@@ -1,4 +1,13 @@
 const { Medicine, Facility, Inventory, GenericGroup, haversineDistance } = require('../../db/mongo');
+const { FRESHNESS } = require('../../config/constants');
+
+function getFreshness(lastUpdated) {
+  if (!lastUpdated) return 'unknown';
+  const diffMs = Date.now() - new Date(lastUpdated).getTime();
+  if (diffMs < FRESHNESS.FRESH_MS) return 'fresh';
+  if (diffMs <= FRESHNESS.AGING_MS) return 'aging';
+  return 'stale';
+}
 
 const alternativesController = {
   // Get generic alternatives and nearest facility with stock
@@ -32,6 +41,8 @@ const alternativesController = {
           inventory_id: inv.id,
           status: inv.status,
           quantity: inv.quantity,
+          unit_price: inv.unit_price ?? medicine.price ?? null,
+          freshness: getFreshness(inv.last_updated),
           last_updated: inv.last_updated,
           facility_id: fac.id,
           facility_name: fac.name,
@@ -83,15 +94,21 @@ const alternativesController = {
             composition: med.composition,
             strength: med.strength,
             form: med.form,
+            is_generic: Boolean(med.is_generic || fac.type === 'jan_aushadhi'),
+            unit_price: inv.unit_price ?? med.price ?? null,
             inventory_id: inv.id,
             status: inv.status,
             quantity: inv.quantity,
+            freshness: getFreshness(inv.last_updated),
             last_updated: inv.last_updated,
             facility_id: fac.id,
             facility_name: fac.name,
             facility_type: fac.type,
             facility_address: fac.address,
+            latitude: fac.latitude,
+            longitude: fac.longitude,
             phone: fac.phone,
+            reliability_score: fac.reliability_score,
             distance_km: parseFloat(distanceKm.toFixed(2))
           });
         }

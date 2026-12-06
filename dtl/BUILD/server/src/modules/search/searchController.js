@@ -2,26 +2,27 @@ const { Medicine, Facility, Inventory, Service, FacilityService, GenericGroup, h
 const { FRESHNESS, RANKING_WEIGHTS } = require('../../config/constants');
 
 function calculateFreshness(lastUpdated) {
-  if (!lastUpdated) return { state: 'fresh', label: 'Updated recently', ageHours: 1 };
+  if (!lastUpdated) return { state: 'unknown', label: 'Unknown', ageHours: null };
   const diffMs = Date.now() - new Date(lastUpdated).getTime();
   const ageHours = Math.max(0, Math.round(diffMs / 3600000));
 
-  if (diffMs <= FRESHNESS.FRESH_MS) {
+  if (diffMs < FRESHNESS.FRESH_MS) {
     return {
       state: 'fresh',
-      label: ageHours === 0 ? 'Verified just now' : `Verified ${ageHours}h ago`,
+      label: ageHours === 0 ? 'Fresh (<1h ago)' : `Fresh (${ageHours}h ago)`,
       ageHours
     };
   } else if (diffMs <= FRESHNESS.AGING_MS) {
     return {
       state: 'aging',
-      label: `Verified ${ageHours}h ago`,
+      label: `Aging (${ageHours}h ago)`,
       ageHours
     };
   } else {
+    const days = Math.max(2, Math.floor(ageHours / 24));
     return {
       state: 'stale',
-      label: `Updated within chemist weekly cycle (${Math.round(ageHours / 24)}d ago)`,
+      label: `Stale (>48h • ${days}d ago)`,
       ageHours
     };
   }
@@ -165,13 +166,6 @@ const searchController = {
       }
 
       const inventoryItems = await Inventory.find(invFilter).lean();
-      if (inventoryItems.length === 0) {
-        return res.json({
-          meta: { query: q, total_results: 0, matched_medicines: matchedMedicines.length },
-          results: []
-        });
-      }
-
       const facilityIds = [...new Set(inventoryItems.map(i => i.facility_id))];
       const facFilter = { id: { $in: facilityIds }, status: 'verified' };
       if (facilityType) {
@@ -181,31 +175,82 @@ const searchController = {
       const facilities = await Facility.find(facFilter).lean();
       const facilityMap = new Map(facilities.map(f => [f.id, f]));
 
+      // Precompute available generic/exact alternatives count across verified facilities
+      const groupIdsAll = [...new Set(matchedMedicines.map(m => m.generic_group_id).filter(Boolean))];
+      const groupMedIds = groupIdsAll.length > 0
+        ? (await Medicine.find({ generic_group_id: { $in: groupIdsAll } }).lean())
+        : [];
+      const groupMedIdsMap = new Map();
+      for (const gm of groupMedIds) {
+        if (!gm.generic_group_id) continue;
+        if (!groupMedIdsMap.has(gm.generic_group_id)) groupMedIdsMap.set(gm.generic_group_id, []);
+        groupMedIdsMap.get(gm.generic_group_id).push(gm.id);
+      }
+
+      const verifiedFacIdsSet = new Set(
+        (await Facility.find({ status: 'verified' }).select('id').lean()).map(f => f.id)
+      );
+      const allGroupInv = await Inventory.find({
+        medicine_id: { $in: [...new Set([...medicineIds, ...groupMedIds.map(m => m.id)])] },
+        status: { $in: ['in_stock', 'low'] }
+      }).select('facility_id medicine_id').lean();
+
+      const inStockVerifiedInv = allGroupInv.filter(i => verifiedFacIdsSet.has(i.facility_id));
+      const countAlternativesForMed = (med, excludeFacilityId = null) => {
+        const siblingIds = new Set(
+          med.generic_group_id ? (groupMedIdsMap.get(med.generic_group_id) || [med.id]) : [med.id]
+        );
+        return inStockVerifiedInv.filter(i =>
+          siblingIds.has(i.medicine_id) &&
+          !(i.medicine_id === med.id && i.facility_id === excludeFacilityId)
+        ).length;
+      };
+
       const results = [];
+      const medsWithResults = new Set();
 
       for (const item of inventoryItems) {
         const facility = facilityMap.get(item.facility_id);
         const medicine = medicineMap.get(item.medicine_id);
         if (!facility || !medicine) continue;
 
+        medsWithResults.add(medicine.id);
         const distanceKm = haversineDistance(userLat, userLng, facility.latitude, facility.longitude);
         const freshness = calculateFreshness(item.last_updated);
 
-        // Compute 4-Factor Ranking Score
-        // 1. Distance (40%): max 25km considered
+        // Compute 4-Factor Ranking Score (stale stock is heavily penalized so it never outranks fresh verified stock)
         const normDistance = Math.max(0, 1 - Math.min(distanceKm, 25) / 25);
-        // 2. Availability (30%): in_stock = 1.0, low = 0.5, out_of_stock = 0.0
         const availScore = item.status === 'in_stock' ? 1.0 : (item.status === 'low' ? 0.5 : 0.0);
-        // 3. Freshness (20%): fresh = 1.0, aging = 0.8, stale = 0.4
-        const freshScore = freshness.state === 'fresh' ? 1.0 : (freshness.state === 'aging' ? 0.8 : 0.4);
-        // 4. Facility Reliability (10%): 0.0 .. 1.0
+        const freshScore = freshness.state === 'fresh' ? 1.0 : (freshness.state === 'aging' ? 0.65 : 0.05);
         const relScore = (facility.reliability_score || 95) / 100;
 
-        const totalScore =
+        let totalScore =
           (normDistance * RANKING_WEIGHTS.DISTANCE) +
           (availScore * RANKING_WEIGHTS.AVAILABILITY) +
           (freshScore * RANKING_WEIGHTS.FRESHNESS) +
           (relScore * RANKING_WEIGHTS.RELIABILITY);
+
+        // Ensure stale stock cannot appear above fresh/aging in-stock options
+        if (freshness.state === 'stale') {
+          totalScore = Math.min(totalScore, 0.35);
+        }
+
+        // Boost exact/full-phrase matches (e.g. "ಜ್ವರದ ಮಾತ್ರೆ" over generic token "ಮಾತ್ರೆ")
+        if (q) {
+          const phraseRegex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+          const matchesPhrase =
+            phraseRegex.test(medicine.brand_name || '') ||
+            phraseRegex.test(medicine.generic_name || '') ||
+            phraseRegex.test(medicine.composition || '') ||
+            (medicine.aliases || []).some(a => phraseRegex.test(a.alias || ''));
+          if (!matchesPhrase) {
+            totalScore = totalScore * 0.6;
+          }
+        }
+
+        const resolvedPrice = item.unit_price !== null && item.unit_price !== undefined
+          ? item.unit_price
+          : (medicine.price !== null && medicine.price !== undefined ? medicine.price : null);
 
         results.push({
           inventory_id: item.id,
@@ -217,7 +262,7 @@ const searchController = {
             strength: medicine.strength,
             form: medicine.form,
             is_generic: medicine.is_generic || false,
-            price: medicine.price || item.unit_price || null,
+            price: resolvedPrice,
             manufacturer: medicine.manufacturer || '',
             generic_group_id: medicine.generic_group_id
           },
@@ -237,23 +282,70 @@ const searchController = {
             quantity: item.quantity,
             quantity_hint: formatQuantityHint(item.quantity, item.status),
             reserved_quantity: item.reserved_quantity,
-            unit_price: item.unit_price || 25
+            unit_price: resolvedPrice
           },
           status: item.status,
           quantity: item.quantity,
           quantity_hint: formatQuantityHint(item.quantity, item.status),
-          unit_price: item.unit_price || 25,
+          unit_price: resolvedPrice,
           reserved_quantity: item.reserved_quantity,
           freshness: freshness.state,
           freshness_label: freshness.label,
+          is_stale: freshness.state === 'stale',
           age_hours: freshness.ageHours,
           last_updated: item.last_updated,
           distance_km: parseFloat(distanceKm.toFixed(2)),
           composite_score: parseFloat(totalScore.toFixed(3)),
-          // Patients can reserve if item is not completely out of stock
+          alternatives_count: countAlternativesForMed(medicine, facility.id),
           reservation_allowed: item.status !== 'out_of_stock',
           can_reserve: item.status !== 'out_of_stock'
         });
+      }
+
+      // Missing inventory for a matched Medicine means 'unknown', not 'out_of_stock'
+      if (!inStockOnly && !facilityType) {
+        for (const medicine of matchedMedicines) {
+          if (medsWithResults.has(medicine.id)) continue;
+          const resolvedPrice = medicine.price !== null && medicine.price !== undefined ? medicine.price : null;
+          results.push({
+            inventory_id: null,
+            medicine: {
+              id: medicine.id,
+              brand_name: medicine.brand_name,
+              generic_name: medicine.generic_name,
+              composition: medicine.composition,
+              strength: medicine.strength,
+              form: medicine.form,
+              is_generic: medicine.is_generic || false,
+              price: resolvedPrice,
+              manufacturer: medicine.manufacturer || '',
+              generic_group_id: medicine.generic_group_id
+            },
+            facility: null,
+            inventory: {
+              status: 'unknown',
+              quantity: null,
+              quantity_hint: 'Unknown',
+              reserved_quantity: 0,
+              unit_price: resolvedPrice
+            },
+            status: 'unknown',
+            quantity: null,
+            quantity_hint: 'Unknown',
+            unit_price: resolvedPrice,
+            reserved_quantity: 0,
+            freshness: 'unknown',
+            freshness_label: 'Unknown (no inventory record)',
+            is_stale: false,
+            age_hours: null,
+            last_updated: null,
+            distance_km: null,
+            composite_score: 0,
+            alternatives_count: countAlternativesForMed(medicine, null),
+            reservation_allowed: false,
+            can_reserve: false
+          });
+        }
       }
 
       // Sort by composite ranking score descending

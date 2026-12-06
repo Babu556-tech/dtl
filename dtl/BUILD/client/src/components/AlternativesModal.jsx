@@ -4,6 +4,7 @@ import { X, AlertTriangle, Pill, MapPin, CheckCircle, Bell, ArrowRight, ShieldCh
 
 export default function AlternativesModal({ medicine, userLocation, onClose, onReserve, t }) {
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [data, setData] = useState(null);
   const [alertSubscribed, setAlertSubscribed] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
@@ -12,6 +13,7 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
     async function fetchAlternatives() {
       if (!medicine?.id) return;
       setLoading(true);
+      setError(null);
       try {
         const res = await apiClient.getAlternatives(
           medicine.id,
@@ -21,6 +23,7 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
         setData(res);
       } catch (err) {
         console.error('Error fetching alternatives:', err);
+        setError(err.message || 'Could not load alternative medicines.');
       } finally {
         setLoading(false);
       }
@@ -162,6 +165,10 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
             <div style={{ textAlign: 'center', padding: '40px', color: '#64748b' }}>
               {t?.alt_loading || 'Searching generic groups and nearest available stock...'}
             </div>
+          ) : error ? (
+            <div style={{ padding: '16px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '12px', color: '#b91c1c', fontSize: '13px' }}>
+              {error}
+            </div>
           ) : (
             <>
               {/* Section 1: Same Chemical Generic Substitutes (e.g. Jan Aushadhi) */}
@@ -173,11 +180,11 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                   </h3>
                 </div>
 
-                {data?.same_composition_alternatives?.length > 0 ? (
+                {data?.generic_substitutes?.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {data.same_composition_alternatives.map((alt, idx) => (
+                    {data.generic_substitutes.map((alt, idx) => (
                       <div
-                        key={idx}
+                        key={alt.inventory_id || `${alt.facility_id}-${alt.medicine_id}-${idx}`}
                         style={{
                           border: '1px solid #e2e8f0',
                           borderRadius: '16px',
@@ -185,16 +192,17 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          background: alt.medicine.is_generic ? '#f0fdf4' : '#ffffff',
+                          gap: '12px',
+                          background: alt.is_generic ? '#f0fdf4' : '#ffffff',
                           transition: 'all 0.2s ease'
                         }}
                       >
                         <div style={{ flex: 1 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>
-                              {alt.medicine.brand_name}
+                              {alt.brand_name}
                             </span>
-                                {alt.medicine.is_generic && (
+                            {alt.is_generic && (
                               <span style={{
                                 background: '#dcfce7',
                                 color: '#15803d',
@@ -206,13 +214,28 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                                 {t?.alt_govt_subsidized || 'Jan Aushadhi (Govt Subsidized)'}
                               </span>
                             )}
+                            {alt.freshness === 'stale' && (
+                              <span style={{
+                                background: '#fef3c7',
+                                color: '#92400e',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: '12px'
+                              }}>
+                                ⚠ Stale (&gt;48h)
+                              </span>
+                            )}
                           </div>
                           <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
-                            {t?.alt_available_at || 'Available at:'} <strong>{alt.facility.name}</strong> ({alt.facility.distance_km} {t?.km_away || 'km away'})
+                            {t?.alt_available_at || 'Available at:'} <strong>{alt.facility_name}</strong> ({alt.distance_km} {t?.km_away || 'km away'})
                           </div>
-                          <div style={{ display: 'flex', gap: '12px', fontSize: '12px', color: '#059669', marginTop: '4px', fontWeight: 600 }}>
-                            <span>✓ {t?.status_in_stock || 'In Stock'}</span>
-                            <span>⭐ {alt.facility.reliability_score}% {t?.alt_reliability || 'Reliability'}</span>
+                          <div style={{ display: 'flex', gap: '12px', fontSize: '12px', color: alt.freshness === 'stale' ? '#b45309' : '#059669', marginTop: '4px', fontWeight: 600, flexWrap: 'wrap' }}>
+                            <span>{alt.status === 'low' ? `▲ ${t?.status_low || 'Few Left'}` : `✓ ${t?.status_in_stock || 'In Stock'}`}</span>
+                            {alt.unit_price !== null && alt.unit_price !== undefined && (
+                              <span>{alt.unit_price === 0 ? (t?.free_price || 'Free / ₹0') : `₹${alt.unit_price}`}</span>
+                            )}
+                            <span>⭐ {alt.reliability_score || 90}% {t?.alt_reliability || 'Reliability'}</span>
                           </div>
                         </div>
 
@@ -220,8 +243,23 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                           onClick={() => {
                             onClose();
                             onReserve && onReserve({
-                              facility: alt.facility,
-                              medicine: alt.medicine
+                              facility: {
+                                id: alt.facility_id,
+                                name: alt.facility_name,
+                                address: alt.facility_address,
+                                phone: alt.phone,
+                                latitude: alt.latitude,
+                                longitude: alt.longitude
+                              },
+                              medicine: {
+                                id: alt.medicine_id,
+                                brand_name: alt.brand_name,
+                                generic_name: alt.generic_name,
+                                composition: alt.composition,
+                                strength: alt.strength,
+                                price: alt.unit_price
+                              },
+                              distance_km: alt.distance_km
                             });
                           }}
                           style={{
@@ -259,11 +297,11 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                   </h3>
                 </div>
 
-                {data?.nearest_stock_same_medicine?.length > 0 ? (
+                {data?.same_medicine_in_stock_elsewhere?.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {data.nearest_stock_same_medicine.map((fac, idx) => (
+                    {data.same_medicine_in_stock_elsewhere.map((fac, idx) => (
                       <div
-                        key={idx}
+                        key={fac.inventory_id || `${fac.facility_id}-${idx}`}
                         style={{
                           border: '1px solid #e2e8f0',
                           borderRadius: '16px',
@@ -271,6 +309,7 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          gap: '12px',
                           background: '#ffffff'
                         }}
                       >
@@ -281,8 +320,9 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                           <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
                             {fac.facility_address} • <strong>{fac.distance_km} {t?.km_away || 'km away'}</strong>
                           </div>
-                          <div style={{ fontSize: '12px', color: '#059669', marginTop: '4px', fontWeight: 600 }}>
-                            ✓ {t?.status_in_stock || 'In Stock'} ({fac.quantity ? `${fac.quantity} ${t?.available_word || 'available'}` : (t?.available_word || 'Available')})
+                          <div style={{ fontSize: '12px', color: fac.freshness === 'stale' ? '#b45309' : '#059669', marginTop: '4px', fontWeight: 600 }}>
+                            {fac.freshness === 'stale' ? '⚠ Stale (>48h) • ' : '✓ '}
+                            {fac.status === 'low' ? (t?.status_low || 'Few Left') : (t?.status_in_stock || 'In Stock')} ({fac.quantity ? `${fac.quantity} ${t?.available_word || 'available'}` : (t?.available_word || 'Available')})
                           </div>
                         </div>
 
@@ -290,8 +330,19 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                           onClick={() => {
                             onClose();
                             onReserve && onReserve({
-                              facility: { id: fac.facility_id, name: fac.facility_name, distance_km: fac.distance_km },
-                              medicine: data.queried_medicine
+                              facility: {
+                                id: fac.facility_id,
+                                name: fac.facility_name,
+                                address: fac.facility_address,
+                                phone: fac.phone,
+                                latitude: fac.latitude,
+                                longitude: fac.longitude
+                              },
+                              medicine: {
+                                ...(data.searched_medicine || medicine),
+                                price: fac.unit_price
+                              },
+                              distance_km: fac.distance_km
                             });
                           }}
                           style={{

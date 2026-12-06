@@ -11,6 +11,8 @@ import {
   ArrowRight, ExternalLink, Microscope, Stethoscope, Building2
 } from 'lucide-react';
 
+const ENABLE_DIAGNOSTICS = import.meta.env.VITE_ENABLE_DIAGNOSTICS === 'true';
+
 export default function PatientView({
   t,
   currentLang,
@@ -184,64 +186,66 @@ export default function PatientView({
             {t?.patient_hero_sub || 'Verify drug availability and diagnostic machine operational status before traveling.'}
           </p>
 
-          {/* Mode Switcher: Medicines vs Diagnostic Services */}
-          <div style={{
-            display: 'flex',
-            maxWidth: '380px',
-            margin: '0 auto 16px',
-            background: '#f1f5f9',
-            borderRadius: '10px',
-            padding: '3px',
-            border: '1px solid #e2e8f0'
-          }}>
-            <button
-              type="button"
-              onClick={() => handleTabSwitch('medicines')}
-              style={{
-                flex: 1,
-                padding: '7px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                background: searchMode === 'medicines' ? '#ffffff' : 'transparent',
-                color: searchMode === 'medicines' ? '#0f766e' : '#64748b',
-                fontWeight: searchMode === 'medicines' ? 700 : 500,
-                fontSize: '13px',
-                cursor: 'pointer',
-                boxShadow: searchMode === 'medicines' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px'
-              }}
-            >
-              <Pill size={15} />
-              <span>{t?.tab_medicines_stock || 'Medicines Stock'}</span>
-            </button>
+          {/* Mode Switcher: Medicines vs Diagnostic Services (Diagnostics gated behind feature flag) */}
+          {ENABLE_DIAGNOSTICS && (
+            <div style={{
+              display: 'flex',
+              maxWidth: '380px',
+              margin: '0 auto 16px',
+              background: '#f1f5f9',
+              borderRadius: '10px',
+              padding: '3px',
+              border: '1px solid #e2e8f0'
+            }}>
+              <button
+                type="button"
+                onClick={() => handleTabSwitch('medicines')}
+                style={{
+                  flex: 1,
+                  padding: '7px 12px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: searchMode === 'medicines' ? '#ffffff' : 'transparent',
+                  color: searchMode === 'medicines' ? '#0f766e' : '#64748b',
+                  fontWeight: searchMode === 'medicines' ? 700 : 500,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  boxShadow: searchMode === 'medicines' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Pill size={15} />
+                <span>{t?.tab_medicines_stock || 'Medicines Stock'}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => handleTabSwitch('services')}
-              style={{
-                flex: 1,
-                padding: '7px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                background: searchMode === 'services' ? '#ffffff' : 'transparent',
-                color: searchMode === 'services' ? '#0f766e' : '#64748b',
-                fontWeight: searchMode === 'services' ? 700 : 500,
-                fontSize: '13px',
-                cursor: 'pointer',
-                boxShadow: searchMode === 'services' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px'
-              }}
-            >
-              <Microscope size={15} />
-              <span>{t?.tab_diagnostic_tests || 'Diagnostic Tests'}</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => handleTabSwitch('services')}
+                style={{
+                  flex: 1,
+                  padding: '7px 12px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: searchMode === 'services' ? '#ffffff' : 'transparent',
+                  color: searchMode === 'services' ? '#0f766e' : '#64748b',
+                  fontWeight: searchMode === 'services' ? 700 : 500,
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                  boxShadow: searchMode === 'services' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Microscope size={15} />
+                <span>{t?.tab_diagnostic_tests || 'Diagnostic Tests'}</span>
+              </button>
+            </div>
+          )}
 
           {/* Search Input Box */}
           <div style={{ position: 'relative' }}>
@@ -495,16 +499,18 @@ export default function PatientView({
           boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)'
         }}>
           <MapComponent
-            facilities={results.map(r => ({
-              ...r.facility,
-              id: r.facility.id,
-              name: r.facility.name,
-              latitude: r.facility.latitude || 12.9716,
-              longitude: r.facility.longitude || 77.5946,
-              address: r.facility.address,
-              type: r.facility.type,
-              status: r.inventory?.status
-            }))}
+            facilities={results
+              .filter(r => r.facility && r.facility.id)
+              .map(r => ({
+                ...r.facility,
+                id: r.facility.id,
+                name: r.facility.name,
+                latitude: r.facility.latitude || 12.9716,
+                longitude: r.facility.longitude || 77.5946,
+                address: r.facility.address,
+                type: r.facility.type,
+                status: r.inventory?.status
+              }))}
             userLocation={userLocation}
             onSelectFacility={() => {}}
           />
@@ -568,18 +574,21 @@ export default function PatientView({
               </div>
 
               {results.map((res, index) => {
-                const fac = res.facility || {};
+                const fac = res.facility;
                 const med = res.medicine || {};
                 const inv = res.inventory || res;
-                const isStocked = inv.status === 'in_stock' || inv.status === 'low';
+                const isUnknown = !fac || inv.status === 'unknown';
+                const isStale = res.freshness === 'stale';
+                const isStocked = !isUnknown && (inv.status === 'in_stock' || inv.status === 'low');
+                const exactUpdatedText = res.last_updated ? new Date(res.last_updated).toLocaleString() : null;
 
                 return (
                   <div
-                    key={res.inventory_id || `${fac.id}-${med.id}-${index}`}
+                    key={res.inventory_id || `${fac?.id || 'no-fac'}-${med.id}-${index}`}
                     style={{
-                      background: '#ffffff',
+                      background: isStale ? '#fffbeb' : '#ffffff',
                       borderRadius: '14px',
-                      border: '1px solid #e2e8f0',
+                      border: isStale ? '1px solid #fde68a' : '1px solid #e2e8f0',
                       padding: '20px',
                       boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
                       display: 'flex',
@@ -605,7 +614,7 @@ export default function PatientView({
                       </div>
 
                       {/* Generic Alternative Callout */}
-                      {res.alternatives_count > 0 && (
+                      {(res.alternatives_count > 0 || inv.status === 'out_of_stock' || isUnknown) && (
                         <button
                           type="button"
                           onClick={() => setActiveAlternativesMed(med)}
@@ -625,55 +634,87 @@ export default function PatientView({
                           }}
                         >
                           <Sparkles size={12} color="#7c3aed" />
-                          <span>{t?.generic_equiv_banner || 'Jan Aushadhi generic equivalent available (Save up to 60%)'}</span>
+                          <span>
+                            {res.alternatives_count > 0
+                              ? `${t?.btn_view_alternatives || 'See Generic Substitutes'} (${res.alternatives_count})`
+                              : (t?.btn_view_alternatives || 'See Generic Substitutes')}
+                          </span>
                         </button>
                       )}
                     </div>
 
                     {/* Middle: Hospital / Facility Details */}
                     <div style={{ minWidth: '220px', flex: '1 1 260px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
-                          {fac.name}
-                        </span>
-                        <span className={fac.type === 'govt_hospital' || fac.type === 'phc' ? 'badge-phc' : fac.type === 'jan_aushadhi' ? 'badge-janaushadhi' : 'badge-retail'}>
-                          {getFacilityTypeLabel(fac.type)}
-                        </span>
-                      </div>
+                      {fac ? (
+                        <>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+                              {fac.name}
+                            </span>
+                            <span className={fac.type === 'govt_hospital' || fac.type === 'phc' ? 'badge-phc' : fac.type === 'jan_aushadhi' ? 'badge-janaushadhi' : 'badge-retail'}>
+                              {getFacilityTypeLabel(fac.type)}
+                            </span>
+                          </div>
 
-                      <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <MapPin size={13} color="#0f766e" />
-                        <span>{fac.address || (t?.loc_city || 'Bengaluru')}</span>
-                        {res.distance_km !== undefined && (
-                          <span style={{ fontWeight: 700, color: '#0f766e' }}>
-                            • {res.distance_km < 1 ? `${Math.round(res.distance_km * 1000)}m` : `${res.distance_km.toFixed(1)}km`}
-                          </span>
-                        )}
-                      </div>
+                          <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <MapPin size={13} color="#0f766e" />
+                            <span>{fac.address || (t?.loc_city || 'Bengaluru')}</span>
+                            {res.distance_km !== null && res.distance_km !== undefined && (
+                              <span style={{ fontWeight: 700, color: '#0f766e' }}>
+                                • {res.distance_km < 1 ? `${Math.round(res.distance_km * 1000)}m` : `${res.distance_km.toFixed(1)}km`}
+                              </span>
+                            )}
+                          </div>
 
-                      <div style={{ fontSize: '11px', color: '#059669', marginTop: '4px', fontWeight: 600 }}>
-                        {res.freshness_label || (t?.verified_weekly || 'Verified within weekly cycle')}
-                      </div>
+                          <div style={{
+                            fontSize: '11px',
+                            color: isStale ? '#b45309' : res.freshness === 'aging' ? '#a16207' : '#059669',
+                            marginTop: '4px',
+                            fontWeight: 600
+                          }}>
+                            {res.freshness_label || 'Unknown'}
+                            {exactUpdatedText && (
+                              <span style={{ color: '#64748b', fontWeight: 500 }}>
+                                {' '}• Updated: {exactUpdatedText}
+                              </span>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div style={{ fontSize: '12px', color: '#64748b', fontStyle: 'italic' }}>
+                          No pharmacy inventory reported yet for this medicine.
+                        </div>
+                      )}
                     </div>
 
                     {/* Right: Availability, Price & 4-Hour Hold Action */}
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px', minWidth: '180px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span className={inv.status === 'in_stock' ? 'badge-instock' : inv.status === 'low' ? 'badge-low' : 'badge-outofstock'}>
-                          {inv.status === 'in_stock'
-                            ? `● ${t?.status_in_stock || 'In Stock'} (${inv.quantity_hint || (t?.available_word || 'Available')})`
-                            : inv.status === 'low'
-                            ? `▲ ${t?.status_low || 'Low Stock'} (${inv.quantity_hint || (t?.few_left_word || 'Few left')})`
-                            : `✕ ${t?.status_out || 'Out of Stock'}`}
-                        </span>
+                        {isUnknown ? (
+                          <span style={{ background: '#f1f5f9', color: '#475569', padding: '4px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: 700 }}>
+                            ? Unknown
+                          </span>
+                        ) : isStale && inv.status !== 'out_of_stock' ? (
+                          <span style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '4px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: 700 }}>
+                            ⚠ Reported {inv.status === 'low' ? 'Low' : 'In Stock'} (Stale &gt;48h)
+                          </span>
+                        ) : (
+                          <span className={inv.status === 'in_stock' ? 'badge-instock' : inv.status === 'low' ? 'badge-low' : 'badge-outofstock'}>
+                            {inv.status === 'in_stock'
+                              ? `● ${t?.status_in_stock || 'In Stock'} (${inv.quantity_hint || (t?.available_word || 'Available')})`
+                              : inv.status === 'low'
+                              ? `▲ ${t?.status_low || 'Low Stock'} (${inv.quantity_hint || (t?.few_left_word || 'Few left')})`
+                              : `✕ ${t?.status_out || 'Out of Stock'}`}
+                          </span>
+                        )}
 
                         <span style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
-                          {inv.unit_price === 0 ? (t?.free_price || 'Free / ₹0') : `₹${inv.unit_price || 25}`}
+                          {inv.unit_price === 0 ? (t?.free_price || 'Free / ₹0') : (inv.unit_price !== null && inv.unit_price !== undefined ? `₹${inv.unit_price}` : '—')}
                         </span>
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {fac.latitude && fac.longitude && (
+                        {fac?.latitude && fac?.longitude && (
                           <a
                             href={`https://www.google.com/maps/dir/?api=1&destination=${fac.latitude},${fac.longitude}`}
                             target="_blank"
@@ -686,7 +727,7 @@ export default function PatientView({
                           </a>
                         )}
 
-                        {fac.phone && (
+                        {fac?.phone && (
                           <a
                             href={`tel:${fac.phone}`}
                             className="btn-secondary"
@@ -870,10 +911,9 @@ export default function PatientView({
           medicine={activeAlternativesMed}
           userLocation={userLocation}
           onClose={() => setActiveAlternativesMed(null)}
-          onSelectAlternative={(altMed) => {
+          onReserve={(altItem) => {
             setActiveAlternativesMed(null);
-            setSearchQuery(altMed.brand_name);
-            executeSearch(altMed.brand_name, userLocation, 'medicines');
+            setActiveReservationItem(altItem);
           }}
           t={t}
         />

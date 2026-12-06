@@ -77,9 +77,12 @@ const MedicineSchema = new mongoose.Schema({
   strength: { type: String, default: '' },
   form: {
     type: String,
-    enum: ['tablet', 'syrup', 'injection', 'ointment', 'capsule', 'inhaler', 'other'],
+    enum: ['tablet', 'syrup', 'injection', 'ointment', 'capsule', 'inhaler', 'powder', 'other'],
+    lowercase: true,
     default: 'tablet'
   },
+  is_generic: { type: Boolean, default: false },
+  price: { type: Number, default: null },
   generic_group_id: { type: String, index: true },
   aliases: [{
     alias: { type: String, required: true, index: true },
@@ -96,6 +99,8 @@ const InventorySchema = new mongoose.Schema({
   status: { type: String, enum: ['in_stock', 'low', 'out_of_stock'], required: true, index: true },
   quantity: { type: Number, default: null },
   reserved_quantity: { type: Number, default: 0 },
+  unit_price: { type: Number, default: null },
+  batch_number: { type: String, default: null },
   updated_by: { type: String, default: null },
   last_updated: { type: Date, default: Date.now, index: true }
 });

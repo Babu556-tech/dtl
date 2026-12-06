@@ -2,10 +2,14 @@ const { Inventory, InventoryHistory, Medicine, Facility, Service, FacilityServic
 const Notifier = require('../notifications/notifier');
 const { FRESHNESS } = require('../../config/constants');
 
+function escapeRegex(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function getFreshnessStatus(lastUpdated) {
-  if (!lastUpdated) return 'stale';
+  if (!lastUpdated) return 'unknown';
   const ageMs = Date.now() - new Date(lastUpdated).getTime();
-  if (ageMs <= FRESHNESS.FRESH_MS) return 'fresh';
+  if (ageMs < FRESHNESS.FRESH_MS) return 'fresh';
   if (ageMs <= FRESHNESS.AGING_MS) return 'aging';
   return 'stale';
 }
@@ -52,10 +56,11 @@ const inventoryController = {
           return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Medicine name or medicine_id is required' } });
         }
         const cleanBrand = brand_name.trim();
+        const escapedBrand = escapeRegex(cleanBrand);
         let med = await Medicine.findOne({
           $or: [
-            { brand_name: new RegExp(`^${cleanBrand}$`, 'i') },
-            { generic_name: new RegExp(`^${cleanBrand}$`, 'i') }
+            { brand_name: new RegExp(`^${escapedBrand}$`, 'i') },
+            { generic_name: new RegExp(`^${escapedBrand}$`, 'i') }
           ]
         });
 
@@ -156,6 +161,8 @@ const inventoryController = {
           status: r.status,
           quantity: r.quantity,
           reserved_quantity: r.reserved_quantity,
+          unit_price: r.unit_price ?? med.price ?? null,
+          batch_number: r.batch_number || null,
           last_updated: r.last_updated,
           medicine_id: r.medicine_id,
           brand_name: med.brand_name || 'Unknown',
@@ -318,7 +325,7 @@ const inventoryController = {
     }
   },
 
-  // Import stock from parsed CSV / Excel rows
+  // Import stock from parsed CSV / Excel rows (validates rows & rejects invalid/duplicate entries)
   async importStock(req, res) {
     try {
       const facilityId = req.params.id;
@@ -330,18 +337,79 @@ const inventoryController = {
         return res.status(400).json({ error: { code: 'EMPTY_IMPORT', message: 'No rows provided to import' } });
       }
 
+      const validationErrors = [];
+      const seenNames = new Set();
+      const validatedRows = [];
+
+      rows.forEach((row, index) => {
+        const rowNum = index + 1;
+        const brandName = String(row.brand_name || row.medicine_name || '').trim();
+        if (!brandName || brandName.length < 2) {
+          validationErrors.push({ row: rowNum, message: 'Medicine name is required (min 2 chars)' });
+          return;
+        }
+        const key = brandName.toLowerCase();
+        if (seenNames.has(key)) {
+          validationErrors.push({ row: rowNum, message: `Duplicate medicine "${brandName}" in import file` });
+          return;
+        }
+        seenNames.add(key);
+
+        let parsedQty = null;
+        if (row.quantity !== undefined && row.quantity !== null && row.quantity !== '') {
+          parsedQty = Number(row.quantity);
+          if (!Number.isFinite(parsedQty) || parsedQty < 0 || !Number.isInteger(parsedQty)) {
+            validationErrors.push({ row: rowNum, message: `Invalid quantity for "${brandName}" (must be a non-negative integer)` });
+            return;
+          }
+        }
+
+        let parsedPrice = null;
+        if (row.unit_price !== undefined && row.unit_price !== null && row.unit_price !== '') {
+          parsedPrice = Number(row.unit_price);
+          if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+            validationErrors.push({ row: rowNum, message: `Invalid unit price for "${brandName}" (must be >= 0)` });
+            return;
+          }
+        }
+
+        const explicitStatus = row.status ? String(row.status).toLowerCase().trim() : null;
+        if (explicitStatus && !['in_stock', 'low', 'out_of_stock'].includes(explicitStatus)) {
+          validationErrors.push({ row: rowNum, message: `Invalid status "${row.status}" for "${brandName}"` });
+          return;
+        }
+
+        const status = explicitStatus
+          || (parsedQty === 0 ? 'out_of_stock' : (parsedQty !== null && parsedQty < 20 ? 'low' : 'in_stock'));
+
+        validatedRows.push({
+          brandName,
+          quantity: parsedQty,
+          unit_price: parsedPrice,
+          batch_number: row.batch_number ? String(row.batch_number).trim() : null,
+          status
+        });
+      });
+
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          error: {
+            code: 'INVALID_IMPORT',
+            message: `Import validation failed on ${validationErrors.length} row(s): ${validationErrors[0].message}`,
+            details: validationErrors
+          }
+        });
+      }
+
       let updatedCount = 0;
       let insertedCount = 0;
 
-      for (const row of rows) {
-        const brandName = (row.brand_name || row.medicine_name || '').trim();
-        if (!brandName) continue;
-
-        // Find or create medicine
+      for (const item of validatedRows) {
+        const escaped = escapeRegex(item.brandName);
         let med = await Medicine.findOne({
           $or: [
-            { brand_name: new RegExp(`^${brandName}$`, 'i') },
-            { generic_name: new RegExp(`^${brandName}$`, 'i') }
+            { brand_name: new RegExp(`^${escaped}$`, 'i') },
+            { generic_name: new RegExp(`^${escaped}$`, 'i') }
           ]
         });
 
@@ -349,9 +417,9 @@ const inventoryController = {
           const medId = 'med-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
           med = await Medicine.create({
             id: medId,
-            brand_name: brandName,
-            generic_name: brandName,
-            composition: brandName,
+            brand_name: item.brandName,
+            generic_name: item.brandName,
+            composition: item.brandName,
             strength: 'Standard',
             form: 'tablet'
           });
@@ -359,15 +427,11 @@ const inventoryController = {
 
         let existingInv = await Inventory.findOne({ facility_id: facilityId, medicine_id: med.id });
 
-        const status = ['in_stock', 'low', 'out_of_stock'].includes(row.status)
-          ? row.status
-          : (row.quantity === 0 ? 'out_of_stock' : (row.quantity && row.quantity < 20 ? 'low' : 'in_stock'));
-
         if (existingInv) {
-          existingInv.status = status;
-          if (row.quantity !== undefined && row.quantity !== null && row.quantity !== '') {
-            existingInv.quantity = parseInt(row.quantity, 10);
-          }
+          existingInv.status = item.status;
+          if (item.quantity !== null) existingInv.quantity = item.quantity;
+          if (item.unit_price !== null) existingInv.unit_price = item.unit_price;
+          if (item.batch_number) existingInv.batch_number = item.batch_number;
           existingInv.last_updated = now;
           existingInv.updated_by = userId;
           await existingInv.save();
@@ -378,8 +442,10 @@ const inventoryController = {
             id: invId,
             facility_id: facilityId,
             medicine_id: med.id,
-            status,
-            quantity: row.quantity ? parseInt(row.quantity, 10) : null,
+            status: item.status,
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            batch_number: item.batch_number,
             reserved_quantity: 0,
             updated_by: userId,
             last_updated: now

@@ -17,12 +17,15 @@ module.exports = {
   JWT_EXPIRY: '24h',
   REFRESH_TOKEN_EXPIRY: '7d',
 
-  // Freshness thresholds in milliseconds
+  // Freshness thresholds in milliseconds (<24h Fresh, 24-48h Aging, >48h Stale)
   FRESHNESS: {
-    FRESH_MS: 12 * 60 * 60 * 1000, // up to 12 hours
-    AGING_MS: 48 * 60 * 60 * 1000, // 12 to 48 hours
+    FRESH_MS: 24 * 60 * 60 * 1000, // under 24 hours
+    AGING_MS: 48 * 60 * 60 * 1000, // 24 to 48 hours
     // Over 48 hours is considered STALE
   },
+
+  // Feature flags
+  ENABLE_DIAGNOSTICS: process.env.ENABLE_DIAGNOSTICS === 'true',
 
   // Reservation rules
   RESERVATION: {

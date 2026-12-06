@@ -238,31 +238,12 @@ async function seed() {
 
     // 5. Cetirizine / Allergy / Cold Group
     {
-      id: 'med-jan-amoxicillin-500',
-      brand_name: 'Jan Aushadhi Amoxicillin 500',
-      generic_name: 'Amoxicillin',
-      composition: 'Amoxicillin 500mg',
-      strength: '500mg',
-      form: 'Capsule',
-      is_generic: true,
-      generic_group_id: 'grp-amoxicillin-500',
-      price: 28.00,
-      manufacturer: 'PMBJP',
-      aliases: [
-        { alias: 'jan aushadhi mox', language: 'en' },
-        { alias: 'jan aushadhi amoxicillin', language: 'en' }
-      ]
-    },
-
-    // 5. Cetirizine / Allergy / Cold Group
-    {
       id: 'med-cetzine-10',
       brand_name: 'Cetzine 10',
       generic_name: 'Cetirizine',
       composition: 'Cetirizine 10mg',
       strength: '10mg',
-      form: 'Tablet',
-      is_generic: false,
+      form: 'tablet',
       is_generic: false,
       generic_group_id: 'grp-cetirizine-10',
       price: 22.00,
@@ -301,32 +282,12 @@ async function seed() {
 
     // 6. Omeprazole / Acidity / Gas Group
     {
-      id: 'med-jan-cetirizine-10',
-      brand_name: 'Jan Aushadhi Cetirizine 10',
-      generic_name: 'Cetirizine',
-      composition: 'Cetirizine 10mg',
-      strength: '10mg',
-      form: 'Tablet',
-      is_generic: true,
-      generic_group_id: 'grp-cetirizine-10',
-      price: 5.50,
-      manufacturer: 'PMBJP',
-      aliases: [
-        { alias: 'jan aushadhi cetzine', language: 'en' },
-        { alias: 'jan aushadhi cold', language: 'en' },
-        { alias: 'ಜನೌಷಧಿ ನೆಗಡಿ ಮಾತ್ರೆ', language: 'kn' }
-      ]
-    },
-
-    // 6. Omeprazole / Acidity / Gas Group
-    {
       id: 'med-omez-20',
       brand_name: 'Omez 20',
       generic_name: 'Omeprazole',
       composition: 'Omeprazole 20mg',
       strength: '20mg',
-      form: 'Capsule',
-      is_generic: false,
+      form: 'capsule',
       is_generic: false,
       generic_group_id: 'grp-omeprazole-20',
       price: 58.00,
@@ -438,113 +399,6 @@ async function seed() {
       composition: 'Salbutamol 100mcg (200 MDI Doses)',
       strength: '100mcg',
       form: 'inhaler',
-      is_generic: false,
-      generic_group_id: 'grp-salbutamol',
-      price: 165.00,
-      manufacturer: 'Cipla Limited',
-      aliases: [
-        { alias: 'asthalin', language: 'en' },
-        { alias: 'inhaler', language: 'en' },
-        { alias: 'asthma', language: 'en' },
-        { alias: 'breathing problem', language: 'en' },
-        { alias: 'salbutamol', language: 'en' },
-        { alias: 'ಉಸಿರಾಟದ ಇನ್ಹೇಲರ್', language: 'kn' },
-        { alias: 'ದಮ್ಮು', language: 'kn' },
-        { alias: 'अस्थमा इनहेलर', language: 'hi' }
-      ]
-    },
-    {
-      id: 'med-jan-omeprazole-20',
-      brand_name: 'Jan Aushadhi Omeprazole 20',
-      generic_name: 'Omeprazole',
-      composition: 'Omeprazole 20mg',
-      strength: '20mg',
-      form: 'Capsule',
-      is_generic: true,
-      generic_group_id: 'grp-omeprazole-20',
-      price: 14.00,
-      manufacturer: 'PMBJP',
-      aliases: [
-        { alias: 'jan aushadhi omez', language: 'en' },
-        { alias: 'jan aushadhi gas', language: 'en' },
-        { alias: 'ಜನೌಷಧಿ ಅಸಿಡಿಟಿ', language: 'kn' }
-      ]
-    },
-
-    // 7. Amlodipine / Blood Pressure (BP) Group
-    {
-      id: 'med-amlong-5',
-      brand_name: 'Amlong 5',
-      generic_name: 'Amlodipine',
-      composition: 'Amlodipine Besylate 5mg',
-      strength: '5mg',
-      form: 'Tablet',
-      is_generic: false,
-      generic_group_id: 'grp-amlodipine-5',
-      price: 36.00,
-      manufacturer: 'Micro Labs',
-      aliases: [
-        { alias: 'amlong', language: 'en' },
-        { alias: 'amlodipine', language: 'en' },
-        { alias: 'bp', language: 'en' },
-        { alias: 'blood pressure', language: 'en' },
-        { alias: 'hypertension', language: 'en' },
-        { alias: 'ಹೈ ಬಿಪಿ ಮಾತ್ರೆ', language: 'kn' },
-        { alias: 'ರಕ್ತದೊತ್ತಡ', language: 'kn' },
-        { alias: 'बीपी की दवा', language: 'hi' },
-        { alias: 'ब्लड प्रेशर', language: 'hi' }
-      ]
-    },
-    {
-      id: 'med-jan-amlodipine-5',
-      brand_name: 'Jan Aushadhi Amlodipine 5',
-      generic_name: 'Amlodipine',
-      composition: 'Amlodipine 5mg',
-      strength: '5mg',
-      form: 'Tablet',
-      is_generic: true,
-      generic_group_id: 'grp-amlodipine-5',
-      price: 8.00,
-      manufacturer: 'PMBJP',
-      aliases: [
-        { alias: 'jan aushadhi amlong', language: 'en' },
-        { alias: 'ಜನೌಷಧಿ ಬಿಪಿ ಮಾತ್ರೆ', language: 'kn' }
-      ]
-    },
-
-    // 8. ORS / Dehydration Group
-    {
-      id: 'med-ors-electral',
-      brand_name: 'Electral ORS Powder',
-      generic_name: 'Oral Rehydration Salts',
-      composition: 'WHO Formula ORS',
-      strength: '21.8g Sachet',
-      form: 'Powder',
-      is_generic: false,
-      generic_group_id: 'grp-ors',
-      price: 22.00,
-      manufacturer: 'FDC Limited',
-      aliases: [
-        { alias: 'electral', language: 'en' },
-        { alias: 'ors', language: 'en' },
-        { alias: 'dehydration', language: 'en' },
-        { alias: 'diarrhea', language: 'en' },
-        { alias: 'vomiting', language: 'en' },
-        { alias: 'loose motion', language: 'en' },
-        { alias: 'ಓಆರ್‌ಎಸ್ ಪೌಡರ್', language: 'kn' },
-        { alias: 'ಓಆರ್‌ಎಸ್', language: 'kn' },
-        { alias: 'ओआरएस', language: 'hi' }
-      ]
-    },
-
-    // 9. Asthalin / Asthma Inhaler
-    {
-      id: 'med-asthalin-inhaler',
-      brand_name: 'Asthalin Inhaler',
-      generic_name: 'Salbutamol',
-      composition: 'Salbutamol 100mcg (200 MDI Doses)',
-      strength: '100mcg',
-      form: 'Inhaler',
       is_generic: false,
       generic_group_id: 'grp-salbutamol',
       price: 165.00,

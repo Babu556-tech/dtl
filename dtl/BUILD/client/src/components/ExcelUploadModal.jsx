@@ -12,37 +12,86 @@ export default function ExcelUploadModal({ facilityId, onClose, onSuccess }) {
   const [successResult, setSuccessResult] = useState(null);
   const fileInputRef = useRef(null);
 
-  // Normalize column names from diverse government/distributor Excel formats
-  const normalizeRow = (rawRow) => {
-    const keys = Object.keys(rawRow);
-    let brand_name = '';
-    let quantity = null;
-    let status = 'in_stock';
+  // Normalize and validate rows from diverse government/distributor Excel formats
+  const normalizeAndValidateRows = (rawJson) => {
+    const seen = new Set();
+    return rawJson.map((rawRow, idx) => {
+      const keys = Object.keys(rawRow);
+      let brand_name = '';
+      let rawQuantity = null;
+      let quantity = null;
+      let unit_price = null;
+      let batch_number = null;
+      let explicitStatus = null;
+      const rowErrors = [];
 
-    for (const key of keys) {
-      const lowerKey = key.toLowerCase().trim().replace(/[\s_-]/g, '');
-      const val = rawRow[key];
+      for (const key of keys) {
+        const lowerKey = key.toLowerCase().trim().replace(/[\s_-]/g, '');
+        const val = rawRow[key];
 
-      if (['medicinename', 'brandname', 'itemname', 'drugname', 'item', 'medicine', 'name'].includes(lowerKey)) {
-        brand_name = String(val).trim();
-      } else if (['quantity', 'qty', 'stock', 'availableqty', 'count', 'closingstock'].includes(lowerKey)) {
-        quantity = isNaN(parseInt(val, 10)) ? null : parseInt(val, 10);
-      } else if (['status', 'availability', 'stockstatus'].includes(lowerKey)) {
-        const lowerVal = String(val).toLowerCase().trim();
-        if (lowerVal.includes('out') || lowerVal === '0') status = 'out_of_stock';
-        else if (lowerVal.includes('low')) status = 'low';
+        if (['medicinename', 'brandname', 'itemname', 'drugname', 'item', 'medicine', 'name'].includes(lowerKey)) {
+          brand_name = String(val).trim();
+        } else if (['quantity', 'qty', 'stock', 'availableqty', 'count', 'closingstock'].includes(lowerKey)) {
+          rawQuantity = val;
+          if (val !== '' && val !== null && val !== undefined) {
+            const num = Number(val);
+            if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
+              rowErrors.push('Quantity must be a non-negative integer');
+            } else {
+              quantity = num;
+            }
+          }
+        } else if (['price', 'mrp', 'unitprice', 'rate'].includes(lowerKey)) {
+          if (val !== '' && val !== null && val !== undefined) {
+            const num = Number(val);
+            if (!Number.isFinite(num) || num < 0) {
+              rowErrors.push('Price must be >= 0');
+            } else {
+              unit_price = num;
+            }
+          }
+        } else if (['batch', 'batchnumber', 'batchno'].includes(lowerKey)) {
+          batch_number = String(val).trim() || null;
+        } else if (['status', 'availability', 'stockstatus'].includes(lowerKey)) {
+          const lowerVal = String(val).toLowerCase().trim();
+          if (lowerVal) {
+            if (lowerVal.includes('out') || lowerVal === '0' || lowerVal === 'out_of_stock') explicitStatus = 'out_of_stock';
+            else if (lowerVal.includes('low')) explicitStatus = 'low';
+            else if (lowerVal.includes('in') || lowerVal === 'available' || lowerVal === 'in_stock') explicitStatus = 'in_stock';
+            else rowErrors.push(`Unknown status "${val}"`);
+          }
+        }
+      }
+
+      if (!brand_name || brand_name.length < 2) {
+        rowErrors.push('Missing or too short medicine name');
+      } else {
+        const key = brand_name.toLowerCase();
+        if (seen.has(key)) {
+          rowErrors.push('Duplicate medicine in sheet');
+        }
+        seen.add(key);
+      }
+
+      let status = explicitStatus || 'in_stock';
+      if (!explicitStatus && quantity !== null) {
+        if (quantity === 0) status = 'out_of_stock';
+        else if (quantity < 20) status = 'low';
         else status = 'in_stock';
       }
-    }
 
-    // Auto-derive status from quantity if not explicitly provided
-    if (quantity !== null) {
-      if (quantity === 0) status = 'out_of_stock';
-      else if (quantity < 20) status = 'low';
-      else status = 'in_stock';
-    }
-
-    return { brand_name, quantity, status };
+      return {
+        rowNumber: idx + 1,
+        brand_name,
+        rawQuantity,
+        quantity,
+        unit_price,
+        batch_number,
+        status,
+        valid: rowErrors.length === 0,
+        errors: rowErrors
+      };
+    });
   };
 
   const handleFileChange = (e) => {
@@ -50,6 +99,7 @@ export default function ExcelUploadModal({ facilityId, onClose, onSuccess }) {
     if (!selectedFile) return;
 
     setError(null);
+    setParsedRows([]);
     setFile(selectedFile);
     setLoading(true);
 
@@ -62,18 +112,16 @@ export default function ExcelUploadModal({ facilityId, onClose, onSuccess }) {
         const worksheet = workbook.Sheets[firstSheetName];
         const rawJson = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
 
-        const mapped = rawJson
-          .map(normalizeRow)
-          .filter(r => r.brand_name && r.brand_name.length > 1);
+        const mapped = normalizeAndValidateRows(rawJson);
 
         if (mapped.length === 0) {
-          setError('No valid medicine records found in the Excel sheet. Please ensure columns include "Medicine Name" and "Quantity".');
+          setError('No rows found in the Excel sheet. Please ensure columns include "Medicine Name" and "Quantity".');
         } else {
           setParsedRows(mapped);
         }
       } catch (err) {
         console.error('Excel parse error:', err);
-        setError('Failed to parse Excel file. Please ensure it is a valid .xlsx or .xls spreadsheet.');
+        setError('Failed to parse Excel file. Please ensure it is a valid .xlsx, .xls, or .csv spreadsheet.');
       } finally {
         setLoading(false);
       }
@@ -81,12 +129,22 @@ export default function ExcelUploadModal({ facilityId, onClose, onSuccess }) {
     reader.readAsArrayBuffer(selectedFile);
   };
 
+  const invalidRows = parsedRows.filter(r => !r.valid);
+  const validRows = parsedRows.filter(r => r.valid);
+
   const handleApplyUpdate = async () => {
-    if (parsedRows.length === 0) return;
+    if (validRows.length === 0 || invalidRows.length > 0) return;
     setSubmitting(true);
     setError(null);
     try {
-      const res = await apiClient.importStockCsv(facilityId, parsedRows);
+      const payloadRows = validRows.map(({ brand_name, quantity, status, unit_price, batch_number }) => ({
+        brand_name,
+        quantity,
+        status,
+        unit_price,
+        batch_number
+      }));
+      const res = await apiClient.importStockCsv(facilityId, payloadRows);
       setSuccessResult(res.message);
       if (onSuccess) onSuccess();
     } catch (err) {
@@ -289,48 +347,62 @@ export default function ExcelUploadModal({ facilityId, onClose, onSuccess }) {
                 </div>
               ) : parsedRows.length > 0 ? (
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
                     <div style={{ fontWeight: 700, fontSize: '14px', color: '#0f172a' }}>
-                      Detected {parsedRows.length} Medicine Records:
+                      Preview: {parsedRows.length} Row(s) ({validRows.length} valid, {invalidRows.length} invalid)
                     </div>
                     <div style={{ display: 'flex', gap: '8px', fontSize: '11px', fontWeight: 700 }}>
                       <span style={{ background: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: '8px' }}>
-                        {parsedRows.filter(r => r.status === 'in_stock').length} In Stock
+                        {validRows.filter(r => r.status === 'in_stock').length} In Stock
                       </span>
                       <span style={{ background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '8px' }}>
-                        {parsedRows.filter(r => r.status === 'low').length} Low
+                        {validRows.filter(r => r.status === 'low').length} Low
                       </span>
                       <span style={{ background: '#fee2e2', color: '#991b1b', padding: '2px 8px', borderRadius: '8px' }}>
-                        {parsedRows.filter(r => r.status === 'out_of_stock').length} Out
+                        {validRows.filter(r => r.status === 'out_of_stock').length} Out
                       </span>
                     </div>
                   </div>
+
+                  {invalidRows.length > 0 && (
+                    <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 12px', borderRadius: '10px', fontSize: '12px', marginBottom: '12px' }}>
+                      Fix or remove {invalidRows.length} invalid/duplicate row(s) in your spreadsheet before importing.
+                    </div>
+                  )}
 
                   <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '12px', marginBottom: '20px' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
                       <thead style={{ background: '#f1f5f9', position: 'sticky', top: 0 }}>
                         <tr>
+                          <th style={{ padding: '8px 12px' }}>#</th>
                           <th style={{ padding: '8px 12px' }}>Medicine</th>
                           <th style={{ padding: '8px 12px' }}>Parsed Qty</th>
-                          <th style={{ padding: '8px 12px' }}>Derived Status</th>
+                          <th style={{ padding: '8px 12px' }}>Validation / Status</th>
                         </tr>
                       </thead>
                       <tbody>
                         {parsedRows.slice(0, 50).map((r, i) => (
-                          <tr key={i} style={{ borderBottom: '1px solid #f8fafc' }}>
-                            <td style={{ padding: '8px 12px', fontWeight: 600 }}>{r.brand_name}</td>
-                            <td style={{ padding: '8px 12px' }}>{r.quantity !== null ? r.quantity : 'Status Only'}</td>
+                          <tr key={i} style={{ borderBottom: '1px solid #f8fafc', background: r.valid ? '#ffffff' : '#fef2f2' }}>
+                            <td style={{ padding: '8px 12px', color: '#64748b' }}>{r.rowNumber}</td>
+                            <td style={{ padding: '8px 12px', fontWeight: 600 }}>{r.brand_name || '—'}</td>
+                            <td style={{ padding: '8px 12px' }}>{r.quantity !== null ? r.quantity : (r.rawQuantity !== null && r.rawQuantity !== '' ? String(r.rawQuantity) : 'Status Only')}</td>
                             <td style={{ padding: '8px 12px' }}>
-                              <span style={{
-                                padding: '2px 6px',
-                                borderRadius: '6px',
-                                fontSize: '10px',
-                                fontWeight: 700,
-                                background: r.status === 'in_stock' ? '#dcfce7' : r.status === 'low' ? '#fef3c7' : '#fee2e2',
-                                color: r.status === 'in_stock' ? '#166534' : r.status === 'low' ? '#92400e' : '#991b1b'
-                              }}>
-                                {r.status.toUpperCase()}
-                              </span>
+                              {r.valid ? (
+                                <span style={{
+                                  padding: '2px 6px',
+                                  borderRadius: '6px',
+                                  fontSize: '10px',
+                                  fontWeight: 700,
+                                  background: r.status === 'in_stock' ? '#dcfce7' : r.status === 'low' ? '#fef3c7' : '#fee2e2',
+                                  color: r.status === 'in_stock' ? '#166534' : r.status === 'low' ? '#92400e' : '#991b1b'
+                                }}>
+                                  {r.status.toUpperCase()}
+                                </span>
+                              ) : (
+                                <span style={{ color: '#b91c1c', fontWeight: 700, fontSize: '11px' }}>
+                                  ✕ {r.errors.join('; ')}
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -340,25 +412,31 @@ export default function ExcelUploadModal({ facilityId, onClose, onSuccess }) {
 
                   <button
                     onClick={handleApplyUpdate}
-                    disabled={submitting}
+                    disabled={submitting || invalidRows.length > 0 || validRows.length === 0}
                     style={{
                       width: '100%',
-                      background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                      background: invalidRows.length > 0 ? '#94a3b8' : 'linear-gradient(135deg, #059669 0%, #047857 100%)',
                       color: 'white',
                       border: 'none',
                       padding: '14px',
                       borderRadius: '14px',
                       fontWeight: 800,
                       fontSize: '15px',
-                      cursor: 'pointer',
+                      cursor: (submitting || invalidRows.length > 0) ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '8px',
-                      boxShadow: '0 4px 14px rgba(5, 150, 105, 0.3)'
+                      boxShadow: invalidRows.length > 0 ? 'none' : '0 4px 14px rgba(5, 150, 105, 0.3)'
                     }}
                   >
-                    <span>{submitting ? 'Syncing Records...' : `Apply Weekly Excel Update (${parsedRows.length} Items)`}</span>
+                    <span>
+                      {submitting
+                        ? 'Syncing Records...'
+                        : invalidRows.length > 0
+                        ? `Cannot Import (${invalidRows.length} Invalid Row${invalidRows.length > 1 ? 's' : ''})`
+                        : `Apply Weekly Excel Update (${validRows.length} Valid Items)`}
+                    </span>
                     <ArrowRight size={16} />
                   </button>
                 </div>

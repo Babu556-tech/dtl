@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import * as XLSX from 'xlsx';
 import { apiClient } from '../services/api';
+import ExcelUploadModal from '../components/ExcelUploadModal';
 import {
   Building2, Search, Plus, Trash2, CheckCircle2, Clock,
   AlertTriangle, Upload, RefreshCw, MapPin, Phone,
   Ticket, Check, X, ArrowRight, Eye, ShieldCheck, FileSpreadsheet,
   Activity, Stethoscope, Microscope, Sparkles
 } from 'lucide-react';
+
+const ENABLE_DIAGNOSTICS = import.meta.env.VITE_ENABLE_DIAGNOSTICS === 'true';
 
 export default function FacilityView({ t, user, onUserLogin }) {
   // Auth State
@@ -66,9 +68,8 @@ export default function FacilityView({ t, user, onUserLogin }) {
   const [newServiceAvailable, setNewServiceAvailable] = useState(true);
   const [savingService, setSavingService] = useState(false);
 
-  // Excel / CSV Upload State
-  const [excelUploading, setExcelUploading] = useState(false);
-  const [excelMessage, setExcelMessage] = useState(null);
+  // Excel / CSV Upload Modal State
+  const [showExcelModal, setShowExcelModal] = useState(false);
 
   // Load facility & data on mount or user change
   useEffect(() => {
@@ -98,8 +99,10 @@ export default function FacilityView({ t, user, onUserLogin }) {
       const invData = await apiClient.getFacilityInventory(facilityId);
       setInventory(invData.items || []);
 
-      const srvData = await apiClient.getFacilityServices(facilityId);
-      setDiagnosticServices(srvData.services || []);
+      if (ENABLE_DIAGNOSTICS) {
+        const srvData = await apiClient.getFacilityServices(facilityId);
+        setDiagnosticServices(srvData.services || []);
+      }
 
       const resData = await apiClient.getFacilityReservations(facilityId);
       setReservations(resData.reservations || []);
@@ -346,45 +349,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
     }
   };
 
-  // Excel / CSV File Drop
-  const handleExcelUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeFacility) return;
-    setExcelUploading(true);
-    setExcelMessage(null);
-
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      try {
-        const data = new Uint8Array(evt.target.result);
-        const workbook = XLSX.read(data, { type: 'array' });
-        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-        const rawJson = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
-
-        const rows = rawJson.map(r => ({
-          brand_name: r['Medicine Name'] || r['Brand Name'] || r['Medicine'] || r['brand_name'] || '',
-          quantity: r['Quantity'] || r['Qty'] || r['quantity'] || 50,
-          status: (r['Status'] || r['status'] || 'in_stock').toLowerCase(),
-          unit_price: r['Price'] || r['MRP'] || r['unit_price'] || 20
-        })).filter(r => r.brand_name);
-
-        if (rows.length === 0) {
-          throw new Error('No valid medicine rows found in spreadsheet.');
-        }
-
-        const res = await apiClient.importStockCsv(activeFacility.id, rows);
-        setExcelMessage(`✓ Successfully imported ${res.imported || rows.length} medicines!`);
-        refreshAllData(activeFacility.id);
-      } catch (err) {
-        setExcelMessage('Upload failed: ' + err.message);
-      } finally {
-        setExcelUploading(false);
-      }
-    };
-    reader.readAsArrayBuffer(file);
-  };
-
-  // Filtered inventory list
+  // Confirm All Stock Fresh (Weekly Routine)
   const filteredInventory = inventory.filter(item => {
     if (!searchFilter.trim()) return true;
     const q = searchFilter.toLowerCase();
@@ -624,7 +589,9 @@ export default function FacilityView({ t, user, onUserLogin }) {
                     <option value="phc">🏥 Primary Health Centre (PHC) / CHC Dispensary</option>
                     <option value="jan_aushadhi">💊 Pradhan Mantri Jan Aushadhi Kendra</option>
                     <option value="private_pharmacy">🏪 Retail Pharmacy & Chemist</option>
-                    <option value="diagnostic_center">🔬 Public Diagnostic & Pathology Lab</option>
+                    {ENABLE_DIAGNOSTICS && (
+                      <option value="diagnostic_center">🔬 Public Diagnostic & Pathology Lab</option>
+                    )}
                   </select>
 
                   <input
@@ -884,28 +851,30 @@ export default function FacilityView({ t, user, onUserLogin }) {
           </span>
         </button>
 
-        {/* Tab 2: Diagnostic Services */}
-        <button
-          onClick={() => setActiveTab('diagnostics')}
-          style={{
-            background: 'none',
-            border: 'none',
-            padding: '10px 0',
-            fontSize: '14px',
-            fontWeight: 700,
-            color: activeTab === 'diagnostics' ? '#0f766e' : '#64748b',
-            borderBottom: activeTab === 'diagnostics' ? '2px solid #0f766e' : '2px solid transparent',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          <span>🔬 {t?.fac_tab_diag || 'Diagnostic Tests & Lab'}</span>
-          <span style={{ fontSize: '11px', background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '10px' }}>
-            {diagnosticServices.filter(s => s.available).length} {t?.fac_active_count || 'Active'}
-          </span>
-        </button>
+        {/* Tab 2: Diagnostic Services (hidden behind flag in MVP) */}
+        {ENABLE_DIAGNOSTICS && (
+          <button
+            onClick={() => setActiveTab('diagnostics')}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: '10px 0',
+              fontSize: '14px',
+              fontWeight: 700,
+              color: activeTab === 'diagnostics' ? '#0f766e' : '#64748b',
+              borderBottom: activeTab === 'diagnostics' ? '2px solid #0f766e' : '2px solid transparent',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <span>🔬 {t?.fac_tab_diag || 'Diagnostic Tests & Lab'}</span>
+            <span style={{ fontSize: '11px', background: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '10px' }}>
+              {diagnosticServices.filter(s => s.available).length} {t?.fac_active_count || 'Active'}
+            </span>
+          </button>
+        )}
 
         {/* Tab 3: Customer Holds */}
         <button
@@ -956,27 +925,17 @@ export default function FacilityView({ t, user, onUserLogin }) {
             </div>
 
             <div style={{ display: 'flex', gap: '8px' }}>
-              <label
+              <button
+                type="button"
+                onClick={() => setShowExcelModal(true)}
                 className="btn-secondary"
                 style={{ fontSize: '13px', cursor: 'pointer' }}
               >
                 <FileSpreadsheet size={14} color="#0f766e" />
-                <span>{excelUploading ? (t?.fac_uploading || 'Uploading...') : (t?.fac_excel_import || 'Excel / CSV Import')}</span>
-                <input
-                  type="file"
-                  accept=".csv, .xlsx, .xls"
-                  onChange={handleExcelUpload}
-                  style={{ display: 'none' }}
-                />
-              </label>
+                <span>{t?.fac_excel_import || 'Excel / CSV Import'}</span>
+              </button>
             </div>
           </div>
-
-          {excelMessage && (
-            <div style={{ padding: '8px 12px', borderRadius: '6px', background: '#f0fdfa', color: '#0f766e', fontSize: '13px', marginBottom: '14px', border: '1px solid #ccfbf1' }}>
-              {excelMessage}
-            </div>
-          )}
 
           {/* Inventory Table */}
           {inventory.length === 0 ? (
@@ -1055,11 +1014,18 @@ export default function FacilityView({ t, user, onUserLogin }) {
                       </td>
 
                       <td style={{ padding: '12px 16px', fontWeight: 600, color: '#334155' }}>
-                        ₹{item.unit_price || 0}
+                        {item.unit_price !== null && item.unit_price !== undefined ? `₹${item.unit_price}` : '—'}
                       </td>
 
                       <td style={{ padding: '12px 16px', fontSize: '12px', color: '#64748b' }}>
-                        {item.freshness === 'fresh' ? `🟢 ${t?.fresh_today || 'Today'}` : item.freshness === 'aging' ? `🟡 ${t?.fresh_2d || '2d ago'}` : `⚪ ${t?.fresh_weekly || 'Weekly'}`}
+                        <div>
+                          {item.freshness === 'fresh' ? `🟢 ${t?.fresh_today || 'Fresh (<24h)'}` : item.freshness === 'aging' ? `🟡 ${t?.fresh_2d || 'Aging (24-48h)'}` : item.freshness === 'stale' ? `⚠ Stale (>48h)` : 'Unknown'}
+                        </div>
+                        {item.last_updated && (
+                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>
+                            {new Date(item.last_updated).toLocaleString()}
+                          </div>
+                        )}
                       </td>
 
                       <td style={{ padding: '12px 16px', textAlign: 'right' }}>
@@ -1087,7 +1053,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
       )}
 
       {/* TAB 2: DIAGNOSTIC SERVICES & LABS */}
-      {activeTab === 'diagnostics' && (
+      {ENABLE_DIAGNOSTICS && activeTab === 'diagnostics' && (
         <div>
           <div style={{
             display: 'flex',
@@ -1481,6 +1447,15 @@ export default function FacilityView({ t, user, onUserLogin }) {
             </form>
           </div>
         </div>
+      )}
+
+      {/* EXCEL UPLOAD PREVIEW & VALIDATION MODAL */}
+      {showExcelModal && activeFacility && (
+        <ExcelUploadModal
+          facilityId={activeFacility.id}
+          onClose={() => setShowExcelModal(false)}
+          onSuccess={() => refreshAllData(activeFacility.id)}
+        />
       )}
 
       {/* ADD DIAGNOSTIC SERVICE MODAL */}

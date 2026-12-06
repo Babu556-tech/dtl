@@ -87,7 +87,7 @@ export default function Navbar({
             }}
           >
             <Search size={14} />
-            <span>{t?.nav_find_meds_tests || 'Find Medicines & Tests'}</span>
+            <span>{import.meta.env.VITE_ENABLE_DIAGNOSTICS === 'true' ? (t?.nav_find_meds_tests || 'Find Medicines & Tests') : (t?.nav_medicines || 'Find Medicines')}</span>
           </button>
 
           {/* Pharmacy & Hospital Portal */}
