@@ -75,41 +75,96 @@ export function useLocationPreference() {
     }
   };
 
-  const detectGps = useCallback(() => {
+  const detectGps = useCallback(async () => {
     if (!navigator.geolocation) {
-      setLocationError('GPS is unavailable in this browser. Please enter a 6-digit PIN code.');
+      setLocationError('GPS is unavailable in this browser. Please enter a 6-digit PIN code above.');
       return;
     }
     setLocating(true);
     setLocationError('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        persist({
-          lat: Number(pos.coords.latitude.toFixed(4)),
-          lng: Number(pos.coords.longitude.toFixed(4)),
-          label: 'Current location',
-          pincode: '',
-          isDefault: false
-        });
-        setLocationError('');
-        setLocating(false);
-      },
-      async (err) => {
-        setLocating(false);
-        if (err?.code === 1) {
-          try {
-            const perm = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
-            if (perm?.state === 'granted') {
-              setLocationError('Browser location is enabled, but Windows Location Services returned no coordinates. Select an area or enter your PIN code.');
-              return;
-            }
-          } catch {}
-          setLocationError('Location permission blocked in browser. Allow location or enter a PIN code below.');
+
+    const savePosition = (pos: GeolocationPosition) => {
+      persist({
+        lat: Number(pos.coords.latitude.toFixed(4)),
+        lng: Number(pos.coords.longitude.toFixed(4)),
+        label: 'Current location',
+        pincode: '',
+        isDefault: false
+      });
+      setLocationError('');
+      setLocating(false);
+    };
+
+    const getPos = (options: PositionOptions) =>
+      new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, options);
+      });
+
+    const watchOnce = (timeoutMs = 4000) =>
+      new Promise<GeolocationPosition>((resolve, reject) => {
+        let settled = false;
+        let watchId: number | null = null;
+        const cleanup = () => {
+          window.clearTimeout(timer);
+          if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        };
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject({ code: 3, message: 'Timeout expired waiting for location fix' });
+        }, timeoutMs);
+        watchId = navigator.geolocation.watchPosition(
+          (pos) => {
+            if (settled) return;
+            settled = true;
+            queueMicrotask(cleanup);
+            resolve(pos);
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            queueMicrotask(cleanup);
+            reject(err);
+          },
+          { enableHighAccuracy: false, maximumAge: 600000 }
+        );
+      });
+
+    let lastErr: any = null;
+    const attempts: Array<() => Promise<GeolocationPosition>> = [
+      () => getPos({ enableHighAccuracy: false, timeout: 4000, maximumAge: 600000 }),
+      () => getPos({ enableHighAccuracy: true, timeout: 8000, maximumAge: 600000 }),
+      () => watchOnce(4000)
+    ];
+
+    for (const attempt of attempts) {
+      try {
+        const pos = await attempt();
+        savePosition(pos);
+        return;
+      } catch (err: any) {
+        lastErr = err;
+        if (err?.code === 1) break;
+      }
+    }
+
+    setLocating(false);
+    if (lastErr?.code === 1) {
+      try {
+        const perm = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
+        if (perm?.state === 'granted') {
+          setLocationError('Browser location is enabled, but Windows returned no coordinates. Check "Let desktop apps access your location" in Windows Settings, or select a PIN code above.');
           return;
         }
-        setLocationError('Device coordinates are unavailable on this network. Select an area or enter a PIN code below.');
-      },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      } catch {}
+      setLocationError('Location permission blocked in browser. Allow location or select a PIN code above.');
+      return;
+    }
+
+    const detail = lastErr?.message ? ` (${lastErr.message})` : '';
+    setLocationError(
+      `Browser could not obtain coordinates${detail}. Check Windows "Let desktop apps access your location" or pick a Bengaluru area / PIN code above.`
     );
   }, []);
 
