@@ -113,8 +113,7 @@ async function main() {
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
 
-    await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await page.click('button:has-text("Admin Panel")');
+    await page.goto(`${origin}/admin`, { waitUntil: 'domcontentloaded' });
     await page.fill('#admin-username', adminUser);
     await page.fill('#admin-password', adminPass);
     await page.click('button:has-text("Sign In as Admin")');
@@ -131,6 +130,10 @@ async function main() {
     await row.locator('button:has-text("Suspend")').click();
     await page.waitForSelector('div[role="status"]:has-text("suspended")');
 
+    // Verify Staff Access tab renders cleanly
+    await page.click('button:has-text("Staff Access")');
+    await page.waitForSelector('[data-testid="admin-staff-tab"]');
+
     // Verify audit logs contain VERIFY_FACILITY and SUSPEND_FACILITY
     await page.click('button:has-text("Audit Logs")');
     await page.waitForSelector('[data-testid="admin-audit-tab"]');
@@ -146,7 +149,9 @@ async function main() {
     assert.ok(drillText.includes(`AdminDrillMed-${suffix}`));
     await page.screenshot({ path: path.join(screenshotsDir, 'phase5-admin-drilldown-desktop.png'), fullPage: false });
 
-    await page.setViewportSize({ width: 375, height: 812 });
+    await page.setViewportSize({ width: 360, height: 800 });
+    const adminOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(adminOverflow, false, 'Admin view should not horizontally overflow at 360px');
     await page.screenshot({ path: path.join(screenshotsDir, 'phase5-admin-mobile.png'), fullPage: false });
 
     await ctx.close();

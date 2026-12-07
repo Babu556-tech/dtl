@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../../services/api';
 import { getTranslatedErrorMessage } from '../../lib/errorMessages';
 import AnalyticsGraphView from './AnalyticsGraphView';
 import {
-  ShieldAlert, RefreshCw, BarChart3, ShieldCheck, ChevronDown, ChevronRight
+  ShieldAlert, RefreshCw, BarChart3, ShieldCheck, ChevronDown, ChevronRight, LogOut, KeyRound, Users
 } from 'lucide-react';
 
-export default function AdminView({ user, onUserLogin }) {
+export default function AdminView({ user, demoMode = false, onUserLogin, onLogout }) {
   const [adminUsername, setAdminUsername] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -17,11 +18,16 @@ export default function AdminView({ user, onUserLogin }) {
   const [allFacilities, setAllFacilities] = useState([]);
   const [pendingFacilities, setPendingFacilities] = useState([]);
   const [reports, setReports] = useState([]);
+  const [feedbackList, setFeedbackList] = useState([]);
+  const [staffRequests, setStaffRequests] = useState([]);
+  const [staffUsers, setStaffUsers] = useState([]);
+  const [resetTargetId, setResetTargetId] = useState(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState('');
   const [staleFacilities, setStaleFacilities] = useState([]);
   const [expandedStaleId, setExpandedStaleId] = useState(null);
   const [drilldownItems, setDrilldownItems] = useState({});
   const [auditLogs, setAuditLogs] = useState([]);
-  const [activeTab, setActiveTab] = useState('analytics'); // 'analytics' | 'verifications' | 'reports' | 'stale' | 'catalog' | 'audit'
+  const [activeTab, setActiveTab] = useState('analytics'); // 'analytics' | 'verifications' | 'staff' | 'stale' | 'reports' | 'catalog' | 'audit'
 
   const [newMed, setNewMed] = useState({
     brand_name: '',
@@ -36,12 +42,15 @@ export default function AdminView({ user, onUserLogin }) {
 
   const loadAdminData = async () => {
     try {
-      const [mRes, facRes, repRes, staleRes, auditRes] = await Promise.all([
+      const [mRes, facRes, repRes, staleRes, auditRes, reqRes, usersRes, fbRes] = await Promise.all([
         apiClient.getAdminMetrics().catch(() => ({ metrics: {} })),
         apiClient.getAdminFacilities().catch(() => ({ facilities: [] })),
         apiClient.getAdminReports().catch(() => ({ reports: [] })),
         apiClient.getStaleFacilities().catch(() => ({ stale_facilities: [] })),
-        apiClient.getAuditLogs().catch(() => ({ logs: [] }))
+        apiClient.getAuditLogs().catch(() => ({ logs: [] })),
+        apiClient.listStaffRequests().catch(() => ({ requests: [] })),
+        apiClient.listStaffUsers().catch(() => ({ users: [] })),
+        apiClient.listAdminFeedback().catch(() => ({ feedback: [] }))
       ]);
 
       setMetrics(mRes.metrics || {});
@@ -51,6 +60,9 @@ export default function AdminView({ user, onUserLogin }) {
       setReports(repRes.reports || []);
       setStaleFacilities(staleRes.stale_facilities || []);
       setAuditLogs(auditRes.logs || []);
+      setStaffRequests(reqRes.requests || []);
+      setStaffUsers(usersRes.users || []);
+      setFeedbackList(fbRes.feedback || []);
     } catch (err) {
       console.error('Error loading admin data:', err);
     }
@@ -86,6 +98,30 @@ export default function AdminView({ user, onUserLogin }) {
     try {
       await apiClient.resolveReport(reportId, action);
       setStatusMessage({ ok: true, text: `Report marked ${action} & reliability recomputed.` });
+      await loadAdminData();
+    } catch (err) {
+      setStatusMessage({ ok: false, text: getTranslatedErrorMessage(err) });
+    }
+  };
+
+  const handleReviewStaffRequest = async (reqId, decision) => {
+    try {
+      await apiClient.reviewStaffRequest(reqId, decision);
+      setStatusMessage({ ok: true, text: `Staff join request ${decision} (audit logged).` });
+      await loadAdminData();
+    } catch (err) {
+      setStatusMessage({ ok: false, text: getTranslatedErrorMessage(err) });
+    }
+  };
+
+  const handleResetStaffPassword = async (e) => {
+    e.preventDefault();
+    if (!resetTargetId || !resetPasswordVal) return;
+    try {
+      await apiClient.resetUserPassword(resetTargetId, resetPasswordVal);
+      setStatusMessage({ ok: true, text: 'Staff password updated securely & audited.' });
+      setResetTargetId(null);
+      setResetPasswordVal('');
       await loadAdminData();
     } catch (err) {
       setStatusMessage({ ok: false, text: getTranslatedErrorMessage(err) });
@@ -163,8 +199,13 @@ export default function AdminView({ user, onUserLogin }) {
 
   if (!user || user.role !== 'admin') {
     return (
-      <div style={{ maxWidth: '520px', margin: '48px auto', padding: '0 20px' }}>
-        <div style={{ background: '#ffffff', borderRadius: '20px', padding: '32px', border: '1px solid #cbd5e1', textAlign: 'center' }}>
+      <div style={{ maxWidth: '520px', margin: '36px auto', padding: '0 16px' }}>
+        <div style={{ marginBottom: '12px' }}>
+          <Link to="/" style={{ fontSize: '13px', fontWeight: 700, color: '#0f766e', textDecoration: 'none' }}>
+            &larr; Back to Patient Search
+          </Link>
+        </div>
+        <div style={{ background: '#ffffff', borderRadius: '20px', padding: '28px 24px', border: '1px solid #cbd5e1', textAlign: 'center' }}>
           <ShieldAlert size={36} color="#0284c7" style={{ margin: '0 auto 12px' }} />
           <h1 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>Admin Governance Portal</h1>
           <p style={{ fontSize: '13px', color: '#475569', marginBottom: '20px' }}>
@@ -177,29 +218,40 @@ export default function AdminView({ user, onUserLogin }) {
           )}
           <form onSubmit={handleAdminLogin} style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div>
-              <label htmlFor="admin-username" style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Admin Username</label>
-              <input id="admin-username" type="text" autoComplete="username" value={adminUsername} onChange={(e) => setAdminUsername(e.target.value)} style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
+              <label htmlFor="admin-username" style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Admin Email or Username</label>
+              <input id="admin-username" type="text" autoComplete="username" value={adminUsername} onChange={(e) => setAdminUsername(e.target.value)} style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
             </div>
             <div>
               <label htmlFor="admin-password" style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Admin Password</label>
-              <input id="admin-password" type="password" autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
+              <input id="admin-password" type="password" autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
             </div>
             <button type="submit" disabled={authLoading} className="btn-primary" style={{ width: '100%', borderRadius: '10px', marginTop: '4px' }}>
               <ShieldCheck size={16} /> <span>{authLoading ? 'Signing in...' : 'Sign In as Admin'}</span>
             </button>
           </form>
+
+          {demoMode && (
+            <div style={{ marginTop: '14px', padding: '10px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0', fontSize: '12px', textAlign: 'left' }}>
+              <strong>Demo Admin Account:</strong>{' '}
+              <button type="button" onClick={() => setAdminUsername('admin@swasthya.demo')} style={{ background: 'none', border: 'none', color: '#0284c7', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>
+                admin@swasthya.demo
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
+  const pendingStaffCount = staffRequests.filter(r => r.status === 'pending').length;
+
   return (
-    <div style={{ maxWidth: '1360px', margin: '0 auto', padding: '18px 16px 40px' }}>
+    <div style={{ maxWidth: '1360px', margin: '0 auto', padding: '18px 14px 40px' }}>
       <div style={{
         background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
         color: '#ffffff',
         borderRadius: '20px',
-        padding: '22px 26px',
+        padding: '20px 22px',
         marginBottom: '18px',
         display: 'flex',
         flexWrap: 'wrap',
@@ -209,14 +261,21 @@ export default function AdminView({ user, onUserLogin }) {
       }}>
         <div>
           <div style={{ fontSize: '12px', color: '#38bdf8', fontWeight: 800 }}>ADMIN GOVERNANCE &amp; QUALITY</div>
-          <h1 style={{ fontSize: '23px', fontWeight: 800, marginTop: '2px' }}>Admin Observatory</h1>
+          <h1 style={{ fontSize: '22px', fontWeight: 800, marginTop: '2px' }}>Admin Observatory</h1>
           <p style={{ fontSize: '13px', color: '#cbd5e1', marginTop: '2px' }}>
-            Verify &amp; suspend facilities, audit inventory quality, and monitor live search &amp; hold metrics.
+            Verify facilities, manage staff access, review reports &amp; feedback tiers, and inspect audit trails.
           </p>
         </div>
-        <button type="button" onClick={handleRunSweep} className="btn-primary" style={{ background: '#0284c7', borderRadius: '10px', padding: '10px 16px' }}>
-          <RefreshCw size={15} /> Run Expiry Sweep
-        </button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button type="button" onClick={handleRunSweep} className="btn-primary" style={{ background: '#0284c7', borderRadius: '10px', padding: '10px 14px' }}>
+            <RefreshCw size={15} /> Run Expiry Sweep
+          </button>
+          {onLogout && (
+            <button type="button" onClick={onLogout} className="btn-secondary" style={{ borderRadius: '10px' }}>
+              <LogOut size={15} /> Sign Out
+            </button>
+          )}
+        </div>
       </div>
 
       {statusMessage && (
@@ -264,8 +323,9 @@ export default function AdminView({ user, onUserLogin }) {
         {[
           { id: 'analytics', label: 'Analytics & Telemetry', icon: BarChart3 },
           { id: 'verifications', label: `Facilities (${pendingFacilities.length} pending)` },
+          { id: 'staff', label: `Staff Access (${pendingStaffCount} pending)` },
           { id: 'stale', label: `Inventory Drill-Down (${staleFacilities.length})` },
-          { id: 'reports', label: `Reports (${reports.filter(r => r.status === 'open').length} open)` },
+          { id: 'reports', label: `Reports & Feedback (${reports.filter(r => r.status === 'open').length} open)` },
           { id: 'catalog', label: 'Master Catalog' },
           { id: 'audit', label: `Audit Logs (${auditLogs.length})` }
         ].map(tab => (
@@ -405,27 +465,127 @@ export default function AdminView({ user, onUserLogin }) {
         </div>
       )}
 
-      {activeTab === 'reports' && (
-        <div style={{ background: '#fff', borderRadius: '16px', padding: '22px', border: '1px solid #e2e8f0' }}>
-          <h2 style={{ fontSize: '17px', fontWeight: 800, marginBottom: '14px' }}>Patient Reports ({reports.length})</h2>
-          {reports.length === 0 ? <p style={{ color: '#64748b' }}>No reports submitted.</p> : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {reports.map(r => (
-                <div key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                  <div>
-                    <div style={{ fontWeight: 800 }}>{r.facility_name} — {r.status.toUpperCase()}</div>
-                    <div style={{ fontSize: '13px', color: '#dc2626' }}>{r.reason}</div>
-                  </div>
-                  {r.status === 'open' && (
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button type="button" onClick={() => handleResolveReport(r.id, 'resolved')} className="btn-primary" style={{ padding: '6px 12px', minHeight: '34px', borderRadius: '8px', fontSize: '12px' }}>Resolve</button>
-                      <button type="button" onClick={() => handleResolveReport(r.id, 'dismissed')} className="btn-secondary" style={{ padding: '6px 12px', minHeight: '34px', borderRadius: '8px', fontSize: '12px' }}>Dismiss</button>
+      {activeTab === 'staff' && (
+        <div data-testid="admin-staff-tab" style={{ display: 'grid', gap: '16px' }}>
+          <div style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '1px solid #e2e8f0' }}>
+            <h2 style={{ fontSize: '17px', fontWeight: 800, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Users size={18} color="#0284c7" /> Staff Join Requests ({staffRequests.length})
+            </h2>
+            {staffRequests.length === 0 ? (
+              <p style={{ fontSize: '13px', color: '#475569' }}>No pending or historical staff join requests.</p>
+            ) : (
+              <div style={{ display: 'grid', gap: '10px' }}>
+                {staffRequests.map(req => (
+                  <div key={req.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                    <div>
+                      <strong>{req.name || req.username}</strong> ({req.email || req.username}) &rarr; <strong>{req.facility_name}</strong>
+                      <div style={{ fontSize: '12px', color: '#475569' }}>Status: {req.status.toUpperCase()}</div>
                     </div>
-                  )}
-                </div>
-              ))}
+                    {req.status === 'pending' && (
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button type="button" onClick={() => handleReviewStaffRequest(req.id, 'approved')} className="btn-primary" style={{ minHeight: '36px', fontSize: '12px', padding: '6px 12px' }}>Approve</button>
+                        <button type="button" onClick={() => handleReviewStaffRequest(req.id, 'rejected')} className="btn-secondary" style={{ minHeight: '36px', fontSize: '12px', padding: '6px 12px', color: '#b91c1c' }}>Reject</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '1px solid #e2e8f0' }}>
+            <h2 style={{ fontSize: '17px', fontWeight: 800, marginBottom: '12px' }}>Staff Accounts &amp; Password Reset ({staffUsers.length})</h2>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                    <th style={{ padding: '10px' }}>Staff Member</th>
+                    <th style={{ padding: '10px' }}>Facilities</th>
+                    <th style={{ padding: '10px' }}>Account Status</th>
+                    <th style={{ padding: '10px' }}>Security Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {staffUsers.map(u => (
+                    <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '10px' }}>
+                        <strong>{u.name}</strong>
+                        <div style={{ fontSize: '12px', color: '#475569' }}>{u.email || u.username}</div>
+                      </td>
+                      <td style={{ padding: '10px' }}>
+                        {(u.facilities || []).map(f => f.name).join(', ') || 'Unassigned'}
+                      </td>
+                      <td style={{ padding: '10px' }}>{(u.status || 'active').toUpperCase()}</td>
+                      <td style={{ padding: '10px' }}>
+                        <button type="button" onClick={() => { setResetTargetId(u.id); setResetPasswordVal(''); }} className="btn-secondary" style={{ minHeight: '36px', fontSize: '12px', padding: '6px 10px' }}>
+                          <KeyRound size={13} /> Reset Password
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          )}
+
+            {resetTargetId && (
+              <form onSubmit={handleResetStaffPassword} style={{ marginTop: '14px', padding: '12px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #cbd5e1', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="password"
+                  minLength={6}
+                  required
+                  placeholder="New password (min 6 chars)"
+                  value={resetPasswordVal}
+                  onChange={(e) => setResetPasswordVal(e.target.value)}
+                  style={{ flex: '1 1 200px', minHeight: '40px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                />
+                <button type="submit" className="btn-primary" style={{ minHeight: '40px', fontSize: '13px' }}>Save New Password</button>
+                <button type="button" onClick={() => setResetTargetId(null)} className="btn-secondary" style={{ minHeight: '40px', fontSize: '13px' }}>Cancel</button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'reports' && (
+        <div style={{ display: 'grid', gap: '16px' }}>
+          <div style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '1px solid #e2e8f0' }}>
+            <h2 style={{ fontSize: '17px', fontWeight: 800, marginBottom: '12px' }}>Patient Stock Reports ({reports.length})</h2>
+            {reports.length === 0 ? <p style={{ color: '#475569' }}>No reports submitted.</p> : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {reports.map(r => (
+                  <div key={r.id} style={{ border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                    <div>
+                      <div style={{ fontWeight: 800 }}>{r.facility_name} — {r.status.toUpperCase()}</div>
+                      <div style={{ fontSize: '13px', color: '#dc2626' }}>{r.reason}</div>
+                    </div>
+                    {r.status === 'open' && (
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button type="button" onClick={() => handleResolveReport(r.id, 'resolved')} className="btn-primary" style={{ padding: '6px 12px', minHeight: '36px', borderRadius: '8px', fontSize: '12px' }}>Resolve</button>
+                        <button type="button" onClick={() => handleResolveReport(r.id, 'dismissed')} className="btn-secondary" style={{ padding: '6px 12px', minHeight: '36px', borderRadius: '8px', fontSize: '12px' }}>Dismiss</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '1px solid #e2e8f0' }}>
+            <h2 style={{ fontSize: '17px', fontWeight: 800, marginBottom: '12px' }}>Patient Availability Feedback ({feedbackList.length})</h2>
+            {feedbackList.length === 0 ? <p style={{ color: '#475569' }}>No feedback submitted yet.</p> : (
+              <div style={{ display: 'grid', gap: '8px' }}>
+                {feedbackList.slice(0, 25).map(fb => (
+                  <div key={fb.id} style={{ padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '13px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                    <div>
+                      <strong>{fb.facility_name}</strong> · {fb.was_available ? 'Medicine available' : 'Unavailable'} · Rating {fb.rating || 5}/5
+                      {fb.comment && <div style={{ color: '#475569', fontSize: '12px' }}>{fb.comment}</div>}
+                    </div>
+                    <span style={{ fontSize: '12px', color: '#475569' }}>{new Date(fb.created_at).toLocaleDateString()}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
