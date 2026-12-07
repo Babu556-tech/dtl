@@ -60,6 +60,13 @@
 - **Choice:** Option 2.
 - **Reason:** Broad group IDs risk cross-matching 250mg/500mg strengths, tablet/syrup forms, or single-ingredient vs fixed-dose combinations. Strict structural equivalence prevents unsafe substitution hints.
 
+### DEC-009: Phase 7 Client Structure, Routing & Server Cache
+- **Options:**
+  1. Keep ad-hoc `window.history` role switching and `components/` / `views/` flat directories.
+  2. Migrate `client/src/` into `features/patient/`, `features/pharmacy/`, `features/admin/`, `shared/`, and `design-system/` using `react-router-dom` (`/`, `/holds`, `/r/:id`, `/pharmacy`, `/admin`, `/privacy`) and `@tanstack/react-query` (`useQuery` for `/api/meta` caching while keeping existing manual workflows deterministic and initial patient bundle `<200 kB` gzipped). Remove unreferenced legacy files (`LandingPageView.jsx`, `AuthModal.jsx`, `DesignThinkingPhase4Modal.jsx`, template SVGs).
+- **Choice:** Option 2.
+- **Reason:** Separates clinical roles cleanly, preserves URL deep-linking & browser back/forward navigation without inflating initial JS payload, and removes dead template artifacts.
+
 ---
 
 ## Deviations

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { apiClient } from '../services/api';
-import { getTranslatedErrorMessage } from '../utils/errorMessages';
-import ExcelUploadModal from '../components/ExcelUploadModal';
+import { apiClient } from '../../shared/api';
+import { getTranslatedErrorMessage } from '../../shared/errorMessages';
+import ExcelUploadModal from './ExcelUploadModal';
 import {
   Building2, Search, Plus, Trash2, CheckCircle2, Clock,
   AlertTriangle, RefreshCw, MapPin, Phone, Ticket, Check, X,

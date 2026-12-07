@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiClient } from '../services/api';
+import { apiClient } from '../../shared/api';
 import { X, AlertTriangle, Pill, MapPin, CheckCircle, Bell, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export default function AlternativesModal({ medicine, userLocation, onClose, onReserve, t }) {

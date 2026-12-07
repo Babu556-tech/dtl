@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { apiClient } from '../services/api';
-import { getTranslatedErrorMessage } from '../utils/errorMessages';
+import { apiClient } from '../../shared/api';
+import { getTranslatedErrorMessage } from '../../shared/errorMessages';
 import {
   X, Clock, ShieldCheck, AlertCircle, Navigation, Phone,
   Ticket, Copy, Check, User, FileText, Link2, RefreshCw, XCircle

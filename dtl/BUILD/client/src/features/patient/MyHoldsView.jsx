@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { apiClient } from '../services/api';
-import { getTranslatedErrorMessage } from '../utils/errorMessages';
-import FeedbackModal from '../components/FeedbackModal';
-import ReservationModal from '../components/ReservationModal';
+import { apiClient } from '../../shared/api';
+import { getTranslatedErrorMessage } from '../../shared/errorMessages';
+import FeedbackModal from './FeedbackModal';
+import ReservationModal from './ReservationModal';
 import {
   Ticket, Clock, MapPin, Navigation, Phone, Trash2, ArrowRight,
   Pill, ExternalLink, RefreshCw, ThumbsUp, AlertTriangle, FileText

@@ -1,11 +1,11 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { apiClient } from '../services/api';
-import { getTranslatedErrorMessage } from '../utils/errorMessages';
-import AlternativesModal from '../components/AlternativesModal';
-import ReservationModal from '../components/ReservationModal';
-import FeedbackModal from '../components/FeedbackModal';
-import ReportModal from '../components/ReportModal';
-import CompareModal from '../components/CompareModal';
+import { apiClient } from '../../shared/api';
+import { getTranslatedErrorMessage } from '../../shared/errorMessages';
+import AlternativesModal from './AlternativesModal';
+import ReservationModal from './ReservationModal';
+import FeedbackModal from './FeedbackModal';
+import ReportModal from './ReportModal';
+import CompareModal from './CompareModal';
 import {
   Search, Mic, MicOff, MapPin, Navigation, Phone, Clock,
   ShieldCheck, AlertCircle, Sparkles, RefreshCw, CheckCircle2,
@@ -13,7 +13,7 @@ import {
   Microscope, Building2, ThumbsUp, AlertOctagon, Scale, XCircle, Stethoscope
 } from 'lucide-react';
 
-const MapComponent = lazy(() => import('../components/MapComponent'));
+const MapComponent = lazy(() => import('./MapComponent'));
 const ENABLE_DIAGNOSTICS = import.meta.env.VITE_ENABLE_DIAGNOSTICS === 'true';
 
 const BENGALURU_PINCODES = {
