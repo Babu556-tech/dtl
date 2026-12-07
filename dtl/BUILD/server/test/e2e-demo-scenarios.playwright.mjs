@@ -260,3 +260,4 @@ main().catch((err) => {
   console.error('❌ Demo Scenarios Playwright suite failed:', err);
   process.exit(1);
 });
+

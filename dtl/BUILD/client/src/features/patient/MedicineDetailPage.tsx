@@ -207,6 +207,7 @@ export default function MedicineDetailPage({ t, location }: MedicineDetailPagePr
                   availability_state: a.availability_state,
                   status: a.inventory_status
                 }))}
+                selectedFacility={null}
                 onSelectFacility={() => {}}
               />
             </Suspense>
@@ -459,11 +460,8 @@ export default function MedicineDetailPage({ t, location }: MedicineDetailPagePr
 
       {reportTarget && (
         <ReportModal
-          item={{
-            medicine: { id: medicine.id, brand_name: medicine.brand_name },
-            facility: { id: reportTarget.facility_id, name: reportTarget.facility.name }
-          }}
-          t={t}
+          facility={{ id: reportTarget.facility_id, name: reportTarget.facility.name }}
+          medicine={{ id: medicine.id, brand_name: medicine.brand_name }}
           onClose={() => setReportTarget(null)}
           onSuccess={() => {
             setReportTarget(null);

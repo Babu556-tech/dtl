@@ -48,6 +48,7 @@ export interface FacilityAvailabilityRow {
     reliability: ReliabilitySummary;
   };
   inventory_id: string | null;
+  inventory_status?: string;
   stock_status: StockStatusLabel;
   availability_state: string;
   availability_reason?: string;

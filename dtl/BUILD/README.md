@@ -1,14 +1,14 @@
 # Swasthya 2.0 — Medicine Availability Coordination Platform
 
-**Stack:** React 19 + Vite (Client) · Express + Mongoose (API Server) · MongoDB (`medicine_platform` operational / `medicine_platform_demo` synthetic demo / `medicine_platform_test` automated tests) · Leaflet + OpenStreetMap
+**Stack:** React 19 + TypeScript + Vite (Mobile-First PWA Client) · Express + Mongoose (Serverless-ready API) · MongoDB (`medicine_platform` operational / `medicine_platform_demo` synthetic demo / `medicine_platform_test` automated tests) · Leaflet + OpenStreetMap · SheetJS (`xlsx` lazy-loaded) · Web Push (VAPID)
 
 ---
 
-## Quick Start (Clean Clone)
+## Clean-Clone Setup & Runbook
 
 ### Prerequisites
 - Node.js `v20+` (verified on `v24.22.1`)
-- MongoDB Community Server running locally on `127.0.0.1:27017`
+- MongoDB `v7+` (verified on `v9.0.4` on `127.0.0.1:27017` or MongoDB Atlas M0)
 
 ### 1. Install Dependencies
 ```powershell
@@ -18,58 +18,38 @@ npm install --prefix server
 npm install --prefix client
 ```
 
-### 2. Configure Environment
-Copy `.env.example` to `.env` and `server/.env` (set a strong `JWT_SECRET` and `ADMIN_PASSWORD`):
-```env
-PORT=5000
-MONGODB_URI=mongodb://127.0.0.1:27017/medicine_platform
-JWT_SECRET=<your-secret>
-ADMIN_USERNAME=admin
-ADMIN_EMAIL=admin@swasthya.gov.in
-ADMIN_PASSWORD=<admin-password>
-```
-And in `client/.env`:
-```env
-VITE_ENABLE_DIAGNOSTICS=false
+### 2. Environment Configuration
+Copy [BUILD/.env.example](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/BUILD/.env.example) to `BUILD/.env` and `BUILD/server/.env`:
+- Required: `MONGODB_URI`, `JWT_SECRET` (startup refuses to boot without `JWT_SECRET`)
+- Optional/Deployment: `MONGODB_DB`, `CRON_SECRET`, `DEMO_MODE`, `DEMO_PASSWORD`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `ENABLE_DIAGNOSTICS=false`
+
+### 3. Deterministic 4-Facility Demo Commands (`medicine_platform_demo` only)
+> Operational DB `medicine_platform` is never modified by demo or test commands.
+
+```powershell
+cd BUILD
+npm run demo:reseed                # Reset & seed F1-F4, 90 medicines, 354 inventory rows
+npm run demo:warm                  # Warm fuzzy catalog search index
+npm run demo:age -- 24             # Shift all verified timestamps back by 24h
+npm run demo:scenario -- last-unit # Apply named demo scenarios (closing-soon | last-unit | stale-outbreak)
+npm run build:client               # Production PWA build into client/dist/
+npm run demo:server                # Start Express API + built UI on http://localhost:5000 (DEMO_MODE=true)
 ```
 
-### 3. Run Database Migration (Operational DB) or Seed Demo DB (`medicine_platform_demo`)
-- **To run in Demo Mode safely (never touches `medicine_platform`):**
-  ```powershell
-  npm run demo:reseed
-  npm run build:client
-  npm run demo:server
-  ```
-- **To migrate an existing operational database to Swasthya 2.0 schema:**
-  ```powershell
-  npm run migrate
-  # Rollback if needed:
-  npm run migrate:rollback
-  ```
-- **To run development UI + operational server separately:**
-  ```powershell
-  npm run seed:admin
-  npm run server   # Port 5000
-  npm run client   # Port 3000 (proxies /api -> 5000)
-  ```
+For Vite hot-reload during development (`http://localhost:3000/` proxying `/api` -> `:5000`):
+```powershell
+npm run client
+```
 
 ---
 
-## Testing & Verification Commands
+## Automated Verification Commands
 
 | Check | Command (from `BUILD/`) | Purpose |
 |---|---|---|
-| **Backend Unit & Integration Suite** | `npm test` | Runs availability, auth, concurrency reservations, domain core, trust, search/alternatives, and 90d retention suites on `medicine_platform_test` |
-| **Multilingual Key Parity** | `npm run test:i18n` | Verifies exact `en` / `kn` / `hi` translation key parity |
-| **Client Build & Lint** | `npm run build` / `npm run lint` | Verifies Vite bundle size (`<200 kB` gz initial JS, split `xlsx` & `leaflet`) and `oxlint` |
-| **Playwright E2E + axe-core WCAG** | `npm run test:e2e` | Exercises Patient, Staff, Admin, Demo Banner, Privacy Notice, and `axe-core` WCAG 2.2 AA checks at `1280×800` & `375×812` |
-
----
-
-## Documentation Index
-- [GAP_ANALYSIS.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/GAP_ANALYSIS.md) — Phase 0 system & dead-code audit
-- [DECISIONS.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/DECISIONS.md) — Engineering decisions & trade-offs
-- [API.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/API.md) — Envelope schema, error codes, and mapped endpoints
-- [MIGRATION.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/MIGRATION.md) — v2 schema migration & rollback guide
-- [DEMO_PATH.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/DEMO_PATH.md) — Full click-by-click demo walkthrough
-- [TEST_REPORT.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/TEST_REPORT.md) — Observed verification results
+| **TypeScript Check** | `npx --prefix client tsc -p client/tsconfig.json --noEmit` | Type-check React/domain contracts |
+| **Client Build** | `npm run build:client` | Production bundle + code-splitting (`<200 kB` gz initial JS) |
+| **Lint** | `npm run lint` | `oxlint` static checks |
+| **i18n Parity** | `npm run test:i18n` | Enforce exact key parity across `en`, `kn`, `hi` (`273` keys) |
+| **Unit & Integration** | `npm test` | `42` `node:test` specs (`availability`, `auth`, `reservations`, `trust`, `search`, `demo-seed`, `serverless`) |
+| **Playwright E2E + WCAG** | `npm run test:e2e` | Patient (`360×800`/`1280×800`), Staff (`/staff`), Admin (`/admin`), `@axe-core/playwright`, & Scenarios 1–8 |

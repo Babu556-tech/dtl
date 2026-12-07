@@ -61,7 +61,12 @@ export default function PharmaciesPage({ t, location }: { t: Record<string, stri
       {showMap && (
         <div className="card-surface" style={{ padding: '12px' }}>
           <Suspense fallback={<div style={{ padding: '32px', textAlign: 'center', color: '#475569' }}>Loading map...</div>}>
-            <MapComponent userLocation={{ latitude: location.lat, longitude: location.lng }} facilities={facilities} />
+            <MapComponent
+              userLocation={{ latitude: location.lat, longitude: location.lng }}
+              facilities={facilities}
+              selectedFacility={null}
+              onSelectFacility={() => {}}
+            />
           </Suspense>
         </div>
       )}

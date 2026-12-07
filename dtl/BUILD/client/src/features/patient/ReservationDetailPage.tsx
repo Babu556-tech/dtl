@@ -407,6 +407,7 @@ export default function ReservationDetailPage({ t }: { t: Record<string, string>
 
       {showFeedback && (
         <FeedbackModal
+          facility={{ id: reservation.facility_id, name: reservation.facility_name }}
           reservation={reservation}
           t={t}
           onClose={() => setShowFeedback(false)}

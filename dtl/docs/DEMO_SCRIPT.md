@@ -37,3 +37,4 @@ Demo accounts (password `DEMO_PASSWORD`, dev default `Swasthya@Demo26`):
 6. **Scenario 6 — Inventory Verification:** Sign in as `kendra.jayanagar@swasthya.demo` (**F1**), open **Stock**, click **Verify unchanged** on 10 aging rows (`26–40h`) and modify 2 quantities -> **Review & Save** -> confirm `AuditLog` (`BULK_VERIFY_INVENTORY`) & fresh timestamps (`< 1m`).
 7. **Scenario 7 — Administration Observatory:** Open `/admin`, sign in as `admin@swasthya.demo`. Confirm **F2** highlights weakest quality (`~70% stale`), **F4** open stock report appears, reliability tiers match feedback counts (`F3`: Established `12`, `F1`: Limited `5`, `F2`: Insufficient `1`), and audit trail captures all mutations.
 8. **Scenario 8 — Facility Onboarding Gate:** Register a new facility under `/staff` (`New Pharmacy`), verify stock writes are blocked (`403 FACILITY_NOT_VERIFIED`), approve in `/admin`, and confirm stock publishing succeeds afterwards.
+
