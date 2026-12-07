@@ -1,8 +1,9 @@
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const { User, Facility } = require('../../db/mongo');
+const { User, Facility, StaffJoinRequest, AuditLog } = require('../../db/mongo');
 const { JWT_SECRET, JWT_EXPIRY, REFRESH_TOKEN_EXPIRY } = require('../../config/constants');
 const { validateOpeningHoursInput } = require('../../domain/openingHours');
+const { setSessionCookie, clearSessionCookie } = require('../../middleware/auth');
 const Notifier = require('../notifications/notifier');
 
 function hashPassword(password) {
@@ -51,6 +52,17 @@ const authController = {
         return res.status(401).json({ error: { code: 'INVALID_PASSWORD', message: 'Incorrect password. Please try again.' } });
       }
 
+      if (user.status && user.status !== 'active') {
+        return res.status(403).json({
+          error: {
+            code: user.status === 'pending_approval' ? 'ACCOUNT_PENDING_APPROVAL' : 'ACCOUNT_SUSPENDED',
+            message: user.status === 'pending_approval'
+              ? 'Your staff request is pending administrator approval.'
+              : 'This account has been suspended. Please contact an administrator.'
+          }
+        });
+      }
+
       // Role check: Admin accounts can log in across all views
       if (role && role !== user.role && user.role !== 'admin') {
         return res.status(403).json({
@@ -72,6 +84,7 @@ const authController = {
       const tokenPayload = { userId: user.id, username: user.username, role: user.role, email: user.email };
       const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRY });
       const refreshToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY });
+      setSessionCookie(res, accessToken);
 
       return res.json({
         success: true,
@@ -223,11 +236,49 @@ const authController = {
             staff_members: [{ user_id: newUserId, staff_role: 'owner' }]
           });
         } else {
-          // Link staff member to existing facility
-          await Facility.updateOne(
-            { id: targetFacilityId },
-            { $addToSet: { staff_members: { user_id: newUserId, staff_role: 'owner' } } }
-          );
+          // Security: never allow self-binding as owner to an existing facility.
+          // Create a pending_approval staff join request for administrator review.
+          const targetFac = await Facility.findOne({ id: targetFacilityId }).lean();
+          if (!targetFac) {
+            return res.status(404).json({ error: { code: 'FACILITY_NOT_FOUND', message: 'Requested pharmacy facility not found' } });
+          }
+
+          await User.create({
+            id: newUserId,
+            username: cleanUser,
+            password_hash: pwdHash,
+            name: displayName,
+            role: 'staff',
+            status: 'pending_approval',
+            email: email ? email.trim().toLowerCase() : undefined,
+            language: 'en'
+          });
+
+          const joinReqId = 'sjr-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
+          await StaffJoinRequest.create({
+            id: joinReqId,
+            user_id: newUserId,
+            facility_id: targetFac.id,
+            username: cleanUser,
+            email: email ? email.trim().toLowerCase() : '',
+            name: displayName,
+            status: 'pending'
+          });
+
+          await AuditLog.create({
+            actor_id: newUserId,
+            action: 'STAFF_JOIN_REQUESTED',
+            entity: 'staff_join_request',
+            entity_id: joinReqId,
+            details: { facility_id: targetFac.id, facility_name: targetFac.name, username: cleanUser }
+          });
+
+          return res.status(202).json({
+            success: true,
+            pending_approval: true,
+            request_id: joinReqId,
+            message: 'Request to join pharmacy submitted for administrator approval.'
+          });
         }
       }
 
@@ -249,6 +300,7 @@ const authController = {
       const tokenPayload = { userId: newUser.id, username: newUser.username, role: newUser.role, email: newUser.email };
       const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRY });
       const refreshToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY });
+      setSessionCookie(res, accessToken);
 
       return res.status(201).json({
         success: true,
@@ -338,6 +390,11 @@ const authController = {
         message: 'Phone OTP has been replaced with Email/Username + Password sign-in.'
       }
     });
+  },
+
+  logout(req, res) {
+    clearSessionCookie(res);
+    return res.json({ success: true, message: 'Signed out successfully' });
   }
 };
 

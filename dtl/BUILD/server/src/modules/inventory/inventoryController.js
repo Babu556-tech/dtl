@@ -19,7 +19,7 @@ const inventoryController = {
       const q = (req.query.q || '').trim();
       let query = {};
       if (q) {
-        const regex = new RegExp(q, 'i');
+        const regex = new RegExp(escapeRegex(q), 'i');
         query = {
           $or: [
             { brand_name: regex },

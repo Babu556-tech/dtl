@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const {
   Facility,
   Medicine,
@@ -7,7 +8,8 @@ const {
   Report,
   AuditLog,
   SearchEvent,
-  User
+  User,
+  StaffJoinRequest
 } = require('../../db/mongo');
 const { FRESHNESS } = require('../../config/constants');
 const { getReliabilitySummaries, recomputeReliabilityScore } = require('../trust/trustController');
@@ -483,6 +485,143 @@ const adminController = {
         actor_role: actorMap.get(l.actor_id)?.role || 'admin'
       }));
       return res.json({ logs: results });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  async listStaffRequests(req, res) {
+    try {
+      const status = req.query.status || null;
+      const filter = status ? { status } : {};
+      const requests = await StaffJoinRequest.find(filter).sort({ created_at: -1 }).lean();
+      const facIds = [...new Set(requests.map(r => r.facility_id))];
+      const facs = await Facility.find({ id: { $in: facIds } }).lean();
+      const facMap = new Map(facs.map(f => [f.id, f]));
+      return res.json({
+        requests: requests.map(r => ({
+          ...r,
+          facility_name: facMap.get(r.facility_id)?.name || r.facility_id
+        }))
+      });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  async reviewStaffRequest(req, res) {
+    try {
+      const { id } = req.params;
+      const { decision = 'approved' } = req.body || {};
+      if (!['approved', 'rejected'].includes(decision)) {
+        return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Decision must be approved or rejected' } });
+      }
+
+      const now = new Date();
+      const joinReq = await StaffJoinRequest.findOneAndUpdate(
+        { id, status: 'pending' },
+        { $set: { status: decision, reviewed_by: req.user.id, reviewed_at: now } },
+        { returnDocument: 'after' }
+      ).lean();
+
+      if (!joinReq) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Pending staff join request not found' } });
+      }
+
+      if (decision === 'approved') {
+        await User.updateOne({ id: joinReq.user_id }, { $set: { status: 'active' } });
+        await Facility.updateOne(
+          { id: joinReq.facility_id },
+          { $addToSet: { staff_members: { user_id: joinReq.user_id, staff_role: 'editor' } } }
+        );
+      } else {
+        await User.updateOne({ id: joinReq.user_id }, { $set: { status: 'suspended' } });
+      }
+
+      await AuditLog.create({
+        actor_id: req.user.id,
+        action: decision === 'approved' ? 'APPROVE_STAFF_REQUEST' : 'REJECT_STAFF_REQUEST',
+        entity: 'staff_join_request',
+        entity_id: id,
+        details: { user_id: joinReq.user_id, facility_id: joinReq.facility_id },
+        created_at: now
+      });
+
+      return res.json({ success: true, request: joinReq, message: `Staff request ${decision}` });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  async listStaffUsers(req, res) {
+    try {
+      const users = await User.find({ role: 'staff' }).select('-password_hash').sort({ created_at: -1 }).lean();
+      const facilities = await Facility.find({}).select('id name status staff_members').lean();
+      const facByUser = new Map();
+      for (const f of facilities) {
+        for (const m of (f.staff_members || [])) {
+          if (!facByUser.has(m.user_id)) facByUser.set(m.user_id, []);
+          facByUser.get(m.user_id).push({ id: f.id, name: f.name, status: f.status, staff_role: m.staff_role });
+        }
+      }
+      return res.json({
+        users: users.map(u => ({
+          ...u,
+          facilities: facByUser.get(u.id) || []
+        }))
+      });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  async resetUserPassword(req, res) {
+    try {
+      const { id } = req.params;
+      const { newPassword } = req.body || {};
+      if (!newPassword || String(newPassword).length < 6) {
+        return res.status(400).json({ error: { code: 'WEAK_PASSWORD', message: 'New password must be at least 6 characters' } });
+      }
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      const hash = crypto.scryptSync(String(newPassword), salt, 64).toString('hex');
+      const updated = await User.findOneAndUpdate(
+        { id },
+        { $set: { password_hash: `${salt}:${hash}` } },
+        { returnDocument: 'after' }
+      ).select('-password_hash').lean();
+
+      if (!updated) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+      }
+
+      await AuditLog.create({
+        actor_id: req.user.id,
+        action: 'RESET_STAFF_PASSWORD',
+        entity: 'user',
+        entity_id: id,
+        details: { target_username: updated.username, target_role: updated.role },
+        created_at: new Date()
+      });
+
+      return res.json({ success: true, message: 'Password reset completed safely and audited' });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  async listFeedback(req, res) {
+    try {
+      const feedback = await Feedback.find({}).sort({ created_at: -1 }).limit(100).lean();
+      const facIds = [...new Set(feedback.map(f => f.facility_id))];
+      const facs = await Facility.find({ id: { $in: facIds } }).select('id name').lean();
+      const facMap = new Map(facs.map(f => [f.id, f.name]));
+      return res.json({
+        feedback: feedback.map(f => ({
+          ...f,
+          facility_name: facMap.get(f.facility_id) || f.facility_id
+        }))
+      });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }

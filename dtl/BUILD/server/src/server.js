@@ -10,11 +10,20 @@ const { startSweeperJob } = require('./jobs/sweeper');
 
 const app = express();
 
-// Middleware
+// Security & CORS Middleware
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(self)');
+  next();
+});
+
 app.use(cors({
-  origin: '*',
+  origin: (origin, cb) => cb(null, origin || true),
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Reservation-Secret']
 }));
 
 app.use(express.json({ limit: '10mb' }));

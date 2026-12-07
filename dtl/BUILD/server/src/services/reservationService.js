@@ -1,8 +1,10 @@
 const crypto = require('crypto');
-const { Reservation, Inventory, Medicine, Facility, haversineDistance } = require('../db/mongo');
+const { Reservation, Inventory, Medicine, Facility, haversineDistance, withMongoTransaction } = require('../db/mongo');
 const constants = require('../config/constants');
 const { evaluateAvailability } = require('../domain/availability');
 const { evaluateOpeningHours } = require('../domain/openingHours');
+const { sendReservationPush } = require('./pushService');
+const Notifier = require('../modules/notifications/notifier');
 
 function generatePickupCode() {
   return crypto.randomInt(100000, 1000000).toString();
@@ -30,7 +32,7 @@ async function getStaffFacilityIds(userId) {
   return new Set(facs.map(f => f.id));
 }
 
-async function releaseReservedQuantity(facilityId, medicineId, qty) {
+async function releaseReservedQuantity(facilityId, medicineId, qty, session = null) {
   if (!qty || qty <= 0) return;
   await Inventory.findOneAndUpdate(
     { facility_id: facilityId, medicine_id: medicineId },
@@ -44,8 +46,77 @@ async function releaseReservedQuantity(facilityId, medicineId, qty) {
         }
       }
     ],
-    { updatePipeline: true }
+    { updatePipeline: true, ...(session ? { session } : {}) }
   );
+}
+
+/**
+ * Serverless-safe idempotent lazy expiry.
+ * Transitions overdue pending/confirmed holds -> expired and releases reserved stock atomically.
+ * Safe to invoke on every availability lookup, reserve request, or maintenance sweep.
+ */
+async function expireOverdueReservations({ facilityId = null, medicineId = null, now = new Date() } = {}) {
+  const filter = {
+    status: { $in: ['pending', 'confirmed'] },
+    hold_expires_at: { $lte: now }
+  };
+  if (facilityId) filter.facility_id = facilityId;
+  if (medicineId) filter.medicine_id = medicineId;
+
+  const candidates = await Reservation.find(filter).select('id').limit(100).lean();
+  if (!candidates.length) return 0;
+
+  let expiredCount = 0;
+
+  for (const candidate of candidates) {
+    let expiredDoc = null;
+
+    await withMongoTransaction(async (session) => {
+      const opts = { returnDocument: 'after', ...(session ? { session } : {}) };
+      const resDoc = await Reservation.findOneAndUpdate(
+        {
+          id: candidate.id,
+          status: { $in: ['pending', 'confirmed'] },
+          hold_expires_at: { $lte: now }
+        },
+        {
+          $set: { status: 'expired', expired_at: now },
+          $push: { status_history: { status: 'expired', at: now, by: 'lazy_expiry', reason: 'Reservation period expired' } }
+        },
+        opts
+      );
+
+      if (!resDoc) return;
+      expiredDoc = resDoc;
+      await releaseReservedQuantity(resDoc.facility_id, resDoc.medicine_id, resDoc.quantity, session);
+    });
+
+    if (expiredDoc) {
+      expiredCount++;
+      const [med, fac] = await Promise.all([
+        Medicine.findOne({ id: expiredDoc.medicine_id }).lean(),
+        Facility.findOne({ id: expiredDoc.facility_id }).lean()
+      ]);
+
+      Notifier.send({
+        userId: expiredDoc.user_id,
+        type: 'RESERVATION_EXPIRED',
+        channel: 'sms',
+        payload: {
+          title: 'Reservation Expired',
+          message: `Your reservation for ${med?.brand_name || 'medicine'} at ${fac?.name || 'pharmacy'} expired and stock was released.`,
+          reservationId: expiredDoc.id
+        }
+      }).catch(() => {});
+
+      sendReservationPush(expiredDoc.id, {
+        title: 'Reservation Expired',
+        body: `Your hold for ${med?.brand_name || 'medicine'} at ${fac?.name || 'pharmacy'} has expired.`
+      }).catch(() => {});
+    }
+  }
+
+  return expiredCount;
 }
 
 /**
@@ -117,6 +188,46 @@ async function findAlternativePharmacies({ medicineId, excludeFacilityId, userLa
   return matches.slice(0, limit);
 }
 
+function formatIcsDate(date) {
+  return new Date(date).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcsText(val) {
+  return String(val || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+}
+
+function generateIcsCalendarEvent({ reservation, med, fac }) {
+  const start = reservation.created_at ? new Date(reservation.created_at) : new Date();
+  const end = reservation.hold_expires_at ? new Date(reservation.hold_expires_at) : new Date(start.getTime() + 4 * 3600000);
+  const summary = `Collect ${med?.brand_name || 'Medicine'} (${reservation.quantity}x) — ${fac?.name || 'Pharmacy'}`;
+  const description = [
+    `Swasthya Reservation ID: ${reservation.id}`,
+    `Pickup Code: ${reservation.code}`,
+    `Medicine: ${med?.brand_name || 'Medicine'} (${med?.composition || ''} ${med?.strength || ''})`,
+    `Pharmacy: ${fac?.name || ''}, ${fac?.address || ''}`,
+    `Phone: ${fac?.phone || 'N/A'}`,
+    `Collect before deadline.`
+  ].join('\n');
+
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Swasthya//Medicine Reservation//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${reservation.id}@swasthya.local`,
+    `DTSTAMP:${formatIcsDate(new Date())}`,
+    `DTSTART:${formatIcsDate(start)}`,
+    `DTEND:${formatIcsDate(end)}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `LOCATION:${escapeIcsText(`${fac?.name || ''}, ${fac?.address || ''}`)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+}
+
 function formatReservationResponse({ reservation, med, fac, inv, extra = {} }) {
   const expDate = reservation.hold_expires_at ? new Date(reservation.hold_expires_at) : new Date(Date.now() + 4 * 3600000);
   const hoursInfo = fac ? evaluateOpeningHours(fac, new Date()) : null;
@@ -171,10 +282,11 @@ module.exports = {
   verifyAccessSecret,
   getStaffFacilityIds,
   releaseReservedQuantity,
+  expireOverdueReservations,
   findAlternativePharmacies,
+  generateIcsCalendarEvent,
   formatReservationResponse,
   getAutoConfirmFresh: () => process.env.AUTO_CONFIRM_FRESH !== 'false',
   FRESHNESS: constants.FRESHNESS,
   RESERVATION: constants.RESERVATION
 };
-

@@ -1,25 +1,92 @@
 const mongoose = require('mongoose');
-const { DEFAULT_TIMEZONE } = require('../config/constants');
+const { DEFAULT_TIMEZONE, MONGODB_DB } = require('../config/constants');
 
 function getMongoUri() {
   return process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/medicine_platform';
 }
 
-// Connect to MongoDB
-async function connectDB() {
+const cache = global.__swasthyaMongoCache || (global.__swasthyaMongoCache = {
+  conn: null,
+  promise: null,
+  uri: null,
+  isReplicaSet: null
+});
+
+async function detectReplicaSet(connection) {
   try {
-    if (mongoose.connection.readyState === 1) {
-      return mongoose.connection;
+    const client = connection?.getClient ? connection.getClient() : connection?.client;
+    if (!client) return false;
+    const hello = await client.db().admin().command({ hello: 1 });
+    return Boolean(hello?.setName);
+  } catch {
+    return false;
+  }
+}
+
+// Cached Mongoose connection safe for serverless Vercel and long-lived local Node processes
+async function connectDB() {
+  const uri = getMongoUri();
+  const dbName = (process.env.MONGODB_DB || MONGODB_DB || '').trim() || undefined;
+
+  if (mongoose.connection.readyState === 1 && cache.uri === uri) {
+    if (cache.isReplicaSet === null) {
+      cache.isReplicaSet = await detectReplicaSet(mongoose.connection);
     }
-    const uri = getMongoUri();
-    await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000,
-    });
-    console.log(`[MongoDB] Successfully connected to ${uri}`);
     return mongoose.connection;
-  } catch (err) {
-    console.error('[MongoDB] Connection error:', err.message);
-    throw err;
+  }
+
+  if (mongoose.connection.readyState === 1 && cache.uri && cache.uri !== uri) {
+    await mongoose.disconnect();
+    cache.conn = null;
+    cache.promise = null;
+    cache.isReplicaSet = null;
+  }
+
+  if (!cache.promise || cache.uri !== uri) {
+    cache.uri = uri;
+    cache.promise = mongoose.connect(uri, {
+      dbName,
+      maxPoolSize: 5,
+      minPoolSize: 1,
+      serverSelectionTimeoutMS: 5000,
+    }).then(async (m) => {
+      cache.conn = m.connection;
+      cache.isReplicaSet = await detectReplicaSet(m.connection);
+      console.log(`[MongoDB] Connected (${uri}${dbName ? `/${dbName}` : ''}, replicaSet=${cache.isReplicaSet})`);
+      return m.connection;
+    }).catch((err) => {
+      cache.promise = null;
+      console.error('[MongoDB] Connection error:', err.message);
+      throw err;
+    });
+  }
+
+  return cache.promise;
+}
+
+function isReplicaSetActive() {
+  return Boolean(cache.isReplicaSet);
+}
+
+/**
+ * Run callback inside a real MongoDB transaction when running on a replica set (Atlas / single-node RS).
+ * When running against standalone local mongod, invokes callback(null) so atomic single-doc updates proceed cleanly.
+ */
+async function withMongoTransaction(fn) {
+  await connectDB();
+  if (!isReplicaSetActive()) {
+    return fn(null);
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      result = await fn(session);
+    });
+    return result;
+  } finally {
+    await session.endSession();
   }
 }
 
@@ -50,6 +117,7 @@ const UserSchema = new mongoose.Schema({
   name: { type: String, default: 'User' },
   phone: { type: String, default: '' },
   role: { type: String, enum: ['patient', 'staff', 'admin'], default: 'patient', index: true },
+  status: { type: String, enum: ['active', 'pending_approval', 'suspended'], default: 'active', index: true },
   language: { type: String, enum: ['en', 'kn', 'hi'], default: 'en' },
   created_at: { type: Date, default: Date.now }
 });
@@ -65,6 +133,7 @@ const FacilitySchema = new mongoose.Schema({
     index: true
   },
   address: { type: String, required: true },
+  locality: { type: String, default: '' },
   latitude: { type: Number, required: true },
   longitude: { type: Number, required: true },
   location: {
@@ -104,11 +173,20 @@ const MedicineSchema = new mongoose.Schema({
     lowercase: true,
     default: 'tablet'
   },
+  category: {
+    type: String,
+    enum: ['fever_pain', 'diabetes', 'blood_pressure', 'allergy', 'antibiotics', 'ors_hydration', 'respiratory', 'gastro', 'cardiac', 'other'],
+    default: 'other',
+    index: true
+  },
   is_generic: { type: Boolean, default: false },
   requires_prescription: { type: Boolean, default: false },
   pack_size: { type: String, default: '10 units' },
   price: { type: Number, default: null },
   manufacturer: { type: String, default: '' },
+  manufacturer_verified: { type: Boolean, default: false },
+  source_reference: { type: String, default: '' },
+  price_basis: { type: String, default: 'Illustrative demo MRP' },
   generic_group_id: { type: String, index: true },
   aliases: [{
     alias: { type: String, required: true, index: true },
@@ -117,7 +195,7 @@ const MedicineSchema = new mongoose.Schema({
 });
 MedicineSchema.index({ brand_name: 'text', generic_name: 'text', composition: 'text' });
 
-// 5. Inventory Schema (Freshness is computed strictly from last_verified_at)
+// 5. Inventory Schema (Freshness computed strictly from last_verified_at)
 const InventorySchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true, index: true },
   facility_id: { type: String, required: true, index: true },
@@ -204,6 +282,8 @@ const ReservationSchema = new mongoose.Schema({
   expired_at: { type: Date, default: null },
   anonymised_at: { type: Date, default: null }
 });
+ReservationSchema.index({ status: 1, hold_expires_at: 1 });
+ReservationSchema.index({ facility_id: 1, medicine_id: 1, status: 1 });
 
 // 10. Feedback Schema
 const FeedbackSchema = new mongoose.Schema({
@@ -272,7 +352,41 @@ const SearchEventSchema = new mongoose.Schema({
   anonymised_at: { type: Date, default: null }
 });
 
-// Haversine geodesic distance in km
+// 16. RateLimitBucket Schema (Persistent DB-backed rate limiter for serverless)
+const RateLimitBucketSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true, index: true },
+  hits: { type: [Date], default: [] },
+  expires_at: { type: Date, required: true }
+});
+RateLimitBucketSchema.index({ expires_at: 1 }, { expireAfterSeconds: 0 });
+
+// 17. StaffJoinRequest Schema (Admin-gated pharmacy staff onboarding)
+const StaffJoinRequestSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true, index: true },
+  user_id: { type: String, required: true, index: true },
+  facility_id: { type: String, required: true, index: true },
+  username: { type: String, required: true },
+  email: { type: String, default: '' },
+  name: { type: String, default: '' },
+  status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
+  reviewed_by: { type: String, default: null },
+  reviewed_at: { type: Date, default: null },
+  created_at: { type: Date, default: Date.now }
+});
+
+// 18. PushSubscription Schema (VAPID Web Push for reservation status alerts)
+const PushSubscriptionSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true, index: true },
+  reservation_id: { type: String, required: true, index: true },
+  endpoint: { type: String, required: true, unique: true },
+  keys: {
+    p256dh: { type: String, required: true },
+    auth: { type: String, required: true }
+  },
+  user_agent: { type: String, default: '' },
+  created_at: { type: Date, default: Date.now }
+});
+
 function haversineDistance(lat1, lon1, lat2, lon2) {
   const toRad = (x) => (x * Math.PI) / 180;
   const R = 6371;
@@ -301,7 +415,12 @@ const models = {
   AuditLog: mongoose.models.AuditLog || mongoose.model('AuditLog', AuditLogSchema),
   Notification: mongoose.models.Notification || mongoose.model('Notification', NotificationSchema),
   SearchEvent: mongoose.models.SearchEvent || mongoose.model('SearchEvent', SearchEventSchema),
+  RateLimitBucket: mongoose.models.RateLimitBucket || mongoose.model('RateLimitBucket', RateLimitBucketSchema),
+  StaffJoinRequest: mongoose.models.StaffJoinRequest || mongoose.model('StaffJoinRequest', StaffJoinRequestSchema),
+  PushSubscription: mongoose.models.PushSubscription || mongoose.model('PushSubscription', PushSubscriptionSchema),
   connectDB,
+  isReplicaSetActive,
+  withMongoTransaction,
   haversineDistance
 };
 

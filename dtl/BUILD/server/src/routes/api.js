@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 
 const authController = require('../modules/auth/authController');
@@ -8,12 +9,17 @@ const inventoryController = require('../modules/inventory/inventoryController');
 const reservationsController = require('../modules/reservations/reservationsController');
 const trustController = require('../modules/trust/trustController');
 const adminController = require('../modules/admin/adminController');
+const pushController = require('../modules/notifications/pushController');
 
-const { authenticate, optionalAuth, requireRole, requireFacilityStaff } = require('../middleware/auth');
+const { authenticate, optionalAuth, requireRole, requireFacilityStaff, requireVerifiedFacility } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rateLimit');
-const { ENABLE_DIAGNOSTICS, IS_DEMO_MODE } = require('../config/constants');
+const { ENABLE_DIAGNOSTICS, IS_DEMO_MODE, CRON_SECRET } = require('../config/constants');
+const { expireOverdueReservations } = require('../services/reservationService');
+const { runReconciliation } = require('../jobs/reconciler');
+const { runRetentionSweep } = require('../jobs/retention');
 
-const lookupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15 });
+const lookupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15, namespace: 'lookup' });
+const createHoldRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30, namespace: 'reserve' });
 
 function requireDiagnosticsEnabled(req, res, next) {
   if (!ENABLE_DIAGNOSTICS) {
@@ -95,6 +101,7 @@ router.get('/geocode', async (req, res) => {
 
 // --- Auth Routes ---
 router.post('/auth/login', authController.login);
+router.post('/auth/logout', authController.logout);
 router.post('/auth/register', authController.register);
 router.post('/auth/otp/request', authController.requestOtp);
 router.post('/auth/otp/verify', authController.verifyOtp);
@@ -109,27 +116,34 @@ router.get('/search/medicines', searchController.searchMedicines);
 router.post('/search/events', searchController.logSearchSelection);
 router.get('/medicines/suggest', searchController.suggestMedicines);
 router.get('/medicines/:id/alternatives', alternativesController.getAlternatives);
+router.get('/medicines/:id', searchController.getMedicineById);
 router.get('/search/services', requireDiagnosticsEnabled, searchController.searchServices);
 router.get('/facilities/nearby', searchController.getNearbyFacilities);
 router.get('/facilities/:id', searchController.getFacilityById);
 
-// --- Facility Inventory & Management (Staff) ---
+// --- Facility Inventory & Management (Staff; writes blocked until admin verifies facility) ---
 router.get('/facilities/:id/inventory', authenticate, requireFacilityStaff, inventoryController.getFacilityInventory);
-router.post('/facilities/:id/inventory', authenticate, requireFacilityStaff, inventoryController.addItem);
-router.put('/facilities/:id/inventory/:medicineId', authenticate, requireFacilityStaff, inventoryController.updateStock);
-router.delete('/facilities/:id/inventory/:medicineId', authenticate, requireFacilityStaff, inventoryController.deleteItem);
-router.post('/facilities/:id/inventory/bulk', authenticate, requireFacilityStaff, inventoryController.bulkUpdate);
-router.post('/facilities/:id/inventory/import', authenticate, requireFacilityStaff, inventoryController.importStock);
+router.post('/facilities/:id/inventory', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.addItem);
+router.put('/facilities/:id/inventory/:medicineId', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.updateStock);
+router.delete('/facilities/:id/inventory/:medicineId', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.deleteItem);
+router.post('/facilities/:id/inventory/bulk', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.bulkUpdate);
+router.post('/facilities/:id/inventory/import', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.importStock);
 router.get('/facilities/:id/services', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, inventoryController.getFacilityServices);
-router.post('/facilities/:id/services', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, inventoryController.addFacilityService);
-router.put('/facilities/:id/services/:serviceId', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, inventoryController.updateService);
-router.put('/facilities/:id/hours', authenticate, requireFacilityStaff, inventoryController.updateHours);
+router.post('/facilities/:id/services', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.addFacilityService);
+router.put('/facilities/:id/services/:serviceId', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.updateService);
+router.put('/facilities/:id/hours', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.updateHours);
 router.get('/facilities/:id/history', authenticate, requireFacilityStaff, inventoryController.getUploadHistory);
 
 // --- Reservations Lifecycle ---
-router.post('/reservations', optionalAuth, reservationsController.createReservation);
+router.post('/reservations', optionalAuth, createHoldRateLimiter, reservationsController.createReservation);
+router.get('/reservations/:id/ics', optionalAuth, reservationsController.downloadReservationIcs);
 router.get('/reservations/:id', optionalAuth, reservationsController.getReservationById);
 router.post('/reservations/:id/cancel', optionalAuth, reservationsController.cancelReservation);
+
+// --- Web Push Subscriptions ---
+router.get('/push/vapid-public-key', pushController.getPublicKey);
+router.post('/push/subscribe', optionalAuth, pushController.subscribe);
+router.delete('/push/unsubscribe', optionalAuth, pushController.unsubscribe);
 
 // Facility-side reservations
 router.get('/facilities/:id/reservations', authenticate, requireFacilityStaff, reservationsController.getFacilityReservations);
@@ -158,5 +172,34 @@ router.post('/admin/sweep-stale', authenticate, requireRole('admin'), adminContr
 router.get('/admin/metrics', authenticate, requireRole('admin'), adminController.getMetrics);
 router.post('/admin/medicines', authenticate, requireRole('admin'), adminController.addMedicine);
 router.get('/admin/audit-logs', authenticate, requireRole('admin'), adminController.getAuditLogs);
+router.get('/admin/staff-requests', authenticate, requireRole('admin'), adminController.listStaffRequests);
+router.put('/admin/staff-requests/:id', authenticate, requireRole('admin'), adminController.reviewStaffRequest);
+router.get('/admin/users', authenticate, requireRole('admin'), adminController.listStaffUsers);
+router.post('/admin/users/:id/reset-password', authenticate, requireRole('admin'), adminController.resetUserPassword);
+router.get('/admin/feedback', authenticate, requireRole('admin'), adminController.listFeedback);
+
+// --- Serverless Maintenance Backstop (protected by CRON_SECRET) ---
+router.post('/maintenance', async (req, res) => {
+  const configuredSecret = process.env.CRON_SECRET || CRON_SECRET || '';
+  if (!configuredSecret) {
+    return res.status(503).json({ error: { code: 'CRON_NOT_CONFIGURED', message: 'CRON_SECRET is not configured' } });
+  }
+  const auth = req.headers.authorization || '';
+  const provided = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(configuredSecret, 'utf8');
+  if (!provided || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid maintenance authorization' } });
+  }
+
+  try {
+    const expired = await expireOverdueReservations();
+    const reconciled = await runReconciliation();
+    const retention = await runRetentionSweep();
+    return res.json({ success: true, expired, reconciled, retention, executed_at: new Date().toISOString() });
+  } catch (err) {
+    return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+  }
+});
 
 module.exports = router;

@@ -20,7 +20,7 @@
     "demo:server": "node -e \"process.env.DEMO_MODE='true'; process.env.MONGODB_URI=process.env.DEMO_MONGODB_URI||'mongodb://127.0.0.1:27017/medicine_platform_demo'; require('./server/src/server.js').start();\"",
     "seed": "node server/src/db/demo-seed.js",
     "seed:admin": "node server/src/db/seed-admin.js",
-    "test": "node --test server/test/availability.test.js server/test/auth.test.js server/test/reservations.test.js server/test/domain-core.test.js server/test/trust.test.js server/test/search-alternatives.test.js server/test/retention-i18n.test.js",
+    "test": "node --test server/test/availability.test.js server/test/auth.test.js server/test/reservations.test.js server/test/domain-core.test.js server/test/trust.test.js server/test/search-alternatives.test.js server/test/retention-i18n.test.js server/test/phase2-foundation.test.js",
     "test:i18n": "node server/test/check-i18n.mjs",
     "test:e2e": "node server/test/e2e-patient.playwright.mjs && node server/test/e2e-staff.playwright.mjs && node server/test/e2e-admin.playwright.mjs && node server/test/e2e-quality-axe.playwright.mjs"
   },
@@ -37,5 +37,8 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.11.1",
     "playwright": "^1.59.1"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
   }
 }

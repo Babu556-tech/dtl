@@ -312,7 +312,7 @@ test('generic alternatives match strictly on composition set + strength + form (
   const altRes = await fetch(`${baseUrl}/medicines/${medAugmentinId}/alternatives?lat=12.93&lng=77.58`);
   assert.equal(altRes.status, 200);
   const altBody = await altRes.json();
-  assert.equal(altBody.pharmacist_note, 'Same ingredient, strength and form. Confirm with your pharmacist or prescriber.');
+  assert.equal(altBody.pharmacist_note, 'Same composition, strength and form. Confirm any substitution with your pharmacist or prescriber.');
   const subIds = altBody.generic_substitutes.map(s => s.medicine_id);
   assert.ok(subIds.includes(medFdcGenId), 'Co-Amoxiclav FDC generic should appear');
   assert.equal(subIds.includes(medAmoxOnlyId), false, 'Single-ingredient Amoxicillin must NOT match FDC');

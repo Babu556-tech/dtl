@@ -1,9 +1,10 @@
 const { Medicine, Facility, Inventory, GenericGroup, haversineDistance } = require('../../db/mongo');
 const { evaluateAvailability } = require('../../domain/availability');
 const { isExactGenericEquivalent, computePricePerUnit } = require('../../domain/compositionMatcher');
+const { expireOverdueReservations } = require('../../services/reservationService');
 const { getReliabilitySummaries } = require('../trust/trustController');
 
-const PHARMACIST_NOTE = 'Same ingredient, strength and form. Confirm with your pharmacist or prescriber.';
+const PHARMACIST_NOTE = 'Same composition, strength and form. Confirm any substitution with your pharmacist or prescriber.';
 
 const alternativesController = {
   // Get exact generic equivalents (identical composition set + strength + dosage form) & same medicine nearby
@@ -12,13 +13,14 @@ const alternativesController = {
       const { id } = req.params;
       const userLat = parseFloat(req.query.lat) || 12.9298;
       const userLng = parseFloat(req.query.lng) || 77.5838;
+      const now = new Date();
+
+      await expireOverdueReservations({ now });
 
       const medicine = await Medicine.findOne({ id }).lean();
       if (!medicine) {
         return res.status(404).json({ error: { code: 'MEDICINE_NOT_FOUND', message: 'Medicine not found' } });
       }
-
-      const now = new Date();
 
       // 1. Same exact medicine at verified facilities
       const sameInv = await Inventory.find({

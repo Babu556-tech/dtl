@@ -3,6 +3,7 @@ const { Medicine, Facility, Inventory, Service, FacilityService, SearchEvent, ha
 const { evaluateAvailability } = require('../../domain/availability');
 const { isExactGenericEquivalent, computePricePerUnit } = require('../../domain/compositionMatcher');
 const { searchIndexService, normalizeText } = require('../../services/searchIndexService');
+const { expireOverdueReservations } = require('../../services/reservationService');
 const { getReliabilitySummaries } = require('../trust/trustController');
 
 function formatQuantityHint(quantity, status) {
@@ -78,6 +79,7 @@ const searchController = {
       const inStockOnly = req.query.in_stock_only === 'true' || req.query.inStockOnly === 'true' || req.query.inStockOnly === true;
       const lang = ['en', 'kn', 'hi'].includes(req.query.lang) ? req.query.lang : 'en';
       const now = new Date();
+      await expireOverdueReservations({ now });
 
       let matchedEntries = [];
 
@@ -580,6 +582,166 @@ const searchController = {
         return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Facility not found' } });
       }
       return res.json({ facility });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Dedicated Medicine Details endpoint separating verified clinical metadata from reported facility stock
+  async getMedicineById(req, res) {
+    try {
+      const { id } = req.params;
+      const sortMode = ['freshest', 'nearest', 'cheapest'].includes(req.query.sort) ? req.query.sort : 'freshest';
+      const userLat = parseFloat(req.query.lat) || 12.9298;
+      const userLng = parseFloat(req.query.lng) || 77.5838;
+      const now = new Date();
+
+      await expireOverdueReservations({ medicineId: id, now });
+
+      const medicine = await Medicine.findOne({ id }).lean();
+      if (!medicine) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Medicine not found' } });
+      }
+
+      const [verifiedFacilities, invRows, allMeds] = await Promise.all([
+        Facility.find({ status: 'verified' }).lean(),
+        Inventory.find({ medicine_id: id }).lean(),
+        Medicine.find({}).lean()
+      ]);
+
+      const invByFac = new Map(invRows.map(r => [r.facility_id, r]));
+      const reliabilityMap = await getReliabilitySummaries(verifiedFacilities);
+
+      const availabilityList = verifiedFacilities.map(facility => {
+        const inv = invByFac.get(facility.id) || null;
+        const avail = evaluateAvailability({ inventory: inv, facility, requestedQuantity: 1, now });
+        const distanceKm = parseFloat(haversineDistance(userLat, userLng, facility.latitude, facility.longitude).toFixed(2));
+        const resolvedPrice = inv?.unit_price !== null && inv?.unit_price !== undefined
+          ? inv.unit_price
+          : (medicine.price ?? null);
+
+        let stockStatusLabel = 'no_information';
+        if (avail.reasonCode === 'NO_INVENTORY_RECORD') stockStatusLabel = 'no_information';
+        else if (avail.state === 'out_of_stock') stockStatusLabel = 'out_of_stock';
+        else if (avail.freshness === 'aging' || avail.freshness === 'stale' || avail.state === 'needs_confirmation') stockStatusLabel = 'check_by_phone';
+        else if (inv?.status === 'low' || (avail.availableQuantity > 0 && avail.availableQuantity <= 10)) stockStatusLabel = 'low_stock';
+        else if (avail.state === 'reservable') stockStatusLabel = 'in_stock';
+
+        return {
+          facility_id: facility.id,
+          facility: {
+            id: facility.id,
+            name: facility.name,
+            type: facility.type,
+            address: facility.address,
+            locality: facility.locality || '',
+            phone: facility.phone,
+            latitude: facility.latitude,
+            longitude: facility.longitude,
+            opening_hours: facility.opening_hours,
+            today_hours: avail.todayHoursLabel,
+            reliability: reliabilityMap.get(facility.id) || { tier: 'insufficient', sample_count: 0, rate_percent: null, label: 'Insufficient evidence (0 feedback)' }
+          },
+          inventory_id: inv?.id || null,
+          stock_status: stockStatusLabel,
+          inventory_status: inv?.status || 'unknown',
+          availability_state: avail.state,
+          availability_reason: avail.reasonCode,
+          quantity: inv ? inv.quantity : null,
+          reserved_quantity: inv ? (inv.reserved_quantity || 0) : 0,
+          available_quantity: avail.availableQuantity,
+          freshness: avail.freshness,
+          freshness_label: avail.freshnessLabel,
+          last_verified_at: avail.lastVerifiedAt,
+          age_hours: avail.ageHours,
+          is_open: avail.isOpen,
+          closing_at: avail.closingAt ? avail.closingAt.toISOString() : null,
+          today_hours: avail.todayHoursLabel,
+          unit_price: resolvedPrice,
+          price_per_unit: computePricePerUnit(resolvedPrice, medicine.pack_size),
+          distance_km: distanceKm,
+          can_reserve: avail.state === 'reservable'
+        };
+      });
+
+      availabilityList.sort((a, b) => {
+        const bA = getFreshnessBucket({ ...a, status: a.inventory_status });
+        const bB = getFreshnessBucket({ ...b, status: b.inventory_status });
+        if (sortMode === 'nearest') {
+          const sA = bA >= 4 ? bA : (bA === 3 ? 1 : 0);
+          const sB = bB >= 4 ? bB : (bB === 3 ? 1 : 0);
+          if (sA !== sB) return sA - sB;
+          return a.distance_km - b.distance_km;
+        }
+        if (sortMode === 'cheapest') {
+          const sA = bA >= 4 ? bA : (bA === 3 ? 1 : 0);
+          const sB = bB >= 4 ? bB : (bB === 3 ? 1 : 0);
+          if (sA !== sB) return sA - sB;
+          const pA = a.unit_price ?? Infinity;
+          const pB = b.unit_price ?? Infinity;
+          if (pA !== pB) return pA - pB;
+          return a.distance_km - b.distance_km;
+        }
+        if (bA !== bB) return bA - bB;
+        const tA = a.last_verified_at ? new Date(a.last_verified_at).getTime() : 0;
+        const tB = b.last_verified_at ? new Date(b.last_verified_at).getTime() : 0;
+        if (tA !== tB) return tB - tA;
+        return a.distance_km - b.distance_km;
+      });
+
+      const alternativeMeds = allMeds.filter(c => c.id !== medicine.id && isExactGenericEquivalent(medicine, c));
+      const altMedIds = alternativeMeds.map(m => m.id);
+      const altInventories = altMedIds.length > 0
+        ? await Inventory.find({ medicine_id: { $in: altMedIds }, status: { $in: ['in_stock', 'low'] } }).lean()
+        : [];
+      const verifiedIdSet = new Set(verifiedFacilities.map(f => f.id));
+
+      const alternatives = alternativeMeds.map(m => {
+        const matchingRows = altInventories.filter(i => i.medicine_id === m.id && verifiedIdSet.has(i.facility_id));
+        const lowestInv = matchingRows.reduce((min, i) => {
+          const p = i.unit_price ?? m.price;
+          return p !== null && p !== undefined && (min === null || p < min) ? p : min;
+        }, m.price ?? null);
+
+        return {
+          id: m.id,
+          brand_name: m.brand_name,
+          generic_name: m.generic_name,
+          composition: m.composition,
+          strength: m.strength,
+          form: m.form,
+          pack_size: m.pack_size || '10 units',
+          is_generic: Boolean(m.is_generic),
+          requires_prescription: Boolean(m.requires_prescription),
+          price: lowestInv,
+          price_per_unit: computePricePerUnit(lowestInv, m.pack_size),
+          verified_pharmacy_count: matchingRows.length
+        };
+      });
+
+      return res.json({
+        medicine: {
+          id: medicine.id,
+          brand_name: medicine.brand_name,
+          generic_name: medicine.generic_name,
+          composition: medicine.composition,
+          strength: medicine.strength,
+          form: medicine.form,
+          category: medicine.category || 'other',
+          pack_size: medicine.pack_size || '10 units',
+          price: medicine.price ?? null,
+          price_per_unit: computePricePerUnit(medicine.price, medicine.pack_size),
+          requires_prescription: Boolean(medicine.requires_prescription),
+          manufacturer: medicine.manufacturer || 'Unknown',
+          manufacturer_verified: Boolean(medicine.manufacturer_verified),
+          source_reference: medicine.source_reference || 'Curated demonstration catalog',
+          price_basis: medicine.price_basis || 'Illustrative MRP',
+          is_generic: Boolean(medicine.is_generic)
+        },
+        availability: availabilityList,
+        alternatives,
+        pharmacist_note: 'Same composition, strength and form. Confirm any substitution with your pharmacist or prescriber.'
+      });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }

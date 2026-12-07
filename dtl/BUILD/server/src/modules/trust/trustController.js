@@ -55,23 +55,24 @@ async function getReliabilitySummaries(facilities) {
   for (const f of facilities) {
     const fb = fbMap.get(f.id) || { total: 0, availableCount: 0 };
     const rep = repMap.get(f.id) || { totalReports: 0, openReports: 0 };
-    const sampleCount = fb.total + rep.totalReports;
-    const positiveRate = fb.total > 0 ? Math.round((fb.availableCount / fb.total) * 100) : Math.round(f.reliability_score || 90);
+    const feedbackCount = fb.total;
+    const positiveRate = feedbackCount > 0 ? Math.round((fb.availableCount / feedbackCount) * 100) : null;
 
     let tier = 'insufficient';
-    let label = `Insufficient feedback (${sampleCount})`;
-    if (sampleCount >= 10) {
+    let label = `Insufficient evidence (${feedbackCount} feedback)`;
+    if (feedbackCount >= 10) {
       tier = 'established';
-      label = `Established (${positiveRate}% across ${sampleCount} reports)`;
-    } else if (sampleCount >= 3) {
+      label = `Established feedback (${positiveRate}% positive across ${feedbackCount} feedback)`;
+    } else if (feedbackCount >= 3) {
       tier = 'limited';
-      label = `Limited feedback (${positiveRate}% across ${sampleCount} reports)`;
+      label = `Limited feedback (${positiveRate}% positive across ${feedbackCount} feedback)`;
     }
 
     result.set(f.id, {
       tier,
-      sample_count: sampleCount,
-      feedback_count: fb.total,
+      sample_count: feedbackCount,
+      feedback_count: feedbackCount,
+      report_count: rep.totalReports,
       open_reports_count: rep.openReports,
       rate_percent: positiveRate,
       label
