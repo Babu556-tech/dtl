@@ -10,6 +10,7 @@ const reservationsController = require('../modules/reservations/reservationsCont
 const trustController = require('../modules/trust/trustController');
 const adminController = require('../modules/admin/adminController');
 const pushController = require('../modules/notifications/pushController');
+const servicesController = require('../modules/services/servicesController');
 
 const { authenticate, optionalAuth, requireRole, requireFacilityStaff, requireVerifiedFacility } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/rateLimit');
@@ -20,6 +21,7 @@ const { runRetentionSweep } = require('../jobs/retention');
 
 const lookupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15, namespace: 'lookup' });
 const createHoldRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30, namespace: 'reserve' });
+const createAppointmentRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20, namespace: 'diag_appt' });
 
 function requireDiagnosticsEnabled(req, res, next) {
   if (!ENABLE_DIAGNOSTICS) {
@@ -118,8 +120,27 @@ router.get('/medicines/suggest', searchController.suggestMedicines);
 router.get('/medicines/:id/alternatives', alternativesController.getAlternatives);
 router.get('/medicines/:id', searchController.getMedicineById);
 router.get('/search/services', requireDiagnosticsEnabled, searchController.searchServices);
+router.get('/services/categories', requireDiagnosticsEnabled, servicesController.listCategories);
+router.get('/services/search', requireDiagnosticsEnabled, servicesController.searchServices);
+router.get('/services/:id/facilities', requireDiagnosticsEnabled, servicesController.getServiceFacilities);
+router.get('/services/:id', requireDiagnosticsEnabled, servicesController.getServiceById);
+router.get('/services', requireDiagnosticsEnabled, servicesController.listServices);
 router.get('/facilities/nearby', searchController.getNearbyFacilities);
+router.get('/facilities/:id/services', requireDiagnosticsEnabled, servicesController.getPublicFacilityServices);
 router.get('/facilities/:id', searchController.getFacilityById);
+
+// --- Diagnostic Appointment Requests (separate from 4h medicine holds) ---
+router.post('/diagnostic-appointments', requireDiagnosticsEnabled, createAppointmentRateLimiter, servicesController.createAppointment);
+router.get('/diagnostic-appointments/:id', requireDiagnosticsEnabled, optionalAuth, servicesController.getAppointmentById);
+router.post('/diagnostic-appointments/:id/cancel', requireDiagnosticsEnabled, optionalAuth, servicesController.cancelAppointment);
+
+// --- Staff Diagnostic Services & Appointment Management ---
+router.get('/staff/services', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.getStaffServices);
+router.post('/staff/services', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.upsertStaffService);
+router.patch('/staff/services/:id', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.updateStaffService);
+router.post('/staff/services/:id/verify', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.verifyStaffService);
+router.get('/staff/diagnostic-appointments', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.getStaffAppointments);
+router.patch('/staff/diagnostic-appointments/:id', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.updateStaffAppointment);
 
 // --- Facility Inventory & Management (Staff; writes blocked until admin verifies facility) ---
 router.get('/facilities/:id/inventory', authenticate, requireFacilityStaff, inventoryController.getFacilityInventory);
@@ -128,7 +149,6 @@ router.put('/facilities/:id/inventory/:medicineId', authenticate, requireFacilit
 router.delete('/facilities/:id/inventory/:medicineId', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.deleteItem);
 router.post('/facilities/:id/inventory/bulk', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.bulkUpdate);
 router.post('/facilities/:id/inventory/import', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.importStock);
-router.get('/facilities/:id/services', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, inventoryController.getFacilityServices);
 router.post('/facilities/:id/services', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.addFacilityService);
 router.put('/facilities/:id/services/:serviceId', requireDiagnosticsEnabled, authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.updateService);
 router.put('/facilities/:id/hours', authenticate, requireFacilityStaff, requireVerifiedFacility, inventoryController.updateHours);
@@ -177,6 +197,11 @@ router.put('/admin/staff-requests/:id', authenticate, requireRole('admin'), admi
 router.get('/admin/users', authenticate, requireRole('admin'), adminController.listStaffUsers);
 router.post('/admin/users/:id/reset-password', authenticate, requireRole('admin'), adminController.resetUserPassword);
 router.get('/admin/feedback', authenticate, requireRole('admin'), adminController.listFeedback);
+router.get('/admin/services', authenticate, requireRole('admin'), servicesController.getAdminServices);
+router.post('/admin/services', authenticate, requireRole('admin'), servicesController.createAdminService);
+router.patch('/admin/services/:id', authenticate, requireRole('admin'), servicesController.updateAdminService);
+router.patch('/admin/facility-services/:id/moderate', authenticate, requireRole('admin'), servicesController.moderateFacilityService);
+router.get('/admin/service-reports', authenticate, requireRole('admin'), servicesController.getAdminServiceReports);
 
 // --- Serverless Maintenance Backstop (protected by CRON_SECRET) ---
 router.post('/maintenance', async (req, res) => {

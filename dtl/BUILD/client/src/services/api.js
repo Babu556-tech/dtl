@@ -430,5 +430,104 @@ export const apiClient = {
 
   async listAdminFeedback() {
     return this.request('/admin/feedback');
+  },
+
+  // --- Diagnostic Services (Curated 14 MVP Services) ---
+  async getServiceCategories() {
+    return this.request('/services/categories');
+  },
+
+  async listDiagnosticServices({ q = '', category = '' } = {}) {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (category) params.set('category', category);
+    const qs = params.toString();
+    return this.request(`/services${qs ? `?${qs}` : ''}`);
+  },
+
+  async getDiagnosticServiceDetail(id, lat = 12.9298, lng = 77.5838) {
+    return this.request(`/services/${encodeURIComponent(id)}?lat=${lat}&lng=${lng}`);
+  },
+
+  async createDiagnosticAppointment(payload, idempotencyKey) {
+    return this.request('/diagnostic-appointments', {
+      method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async getDiagnosticAppointment(id, secret) {
+    const qs = secret ? `?secret=${encodeURIComponent(secret)}` : '';
+    return this.request(`/diagnostic-appointments/${encodeURIComponent(id)}${qs}`);
+  },
+
+  async cancelDiagnosticAppointment(id, secret, reason = 'Cancelled by patient') {
+    return this.request(`/diagnostic-appointments/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ secret, reason })
+    });
+  },
+
+  // --- Staff Diagnostic Management ---
+  async getStaffDiagnosticServices(facilityId) {
+    const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : '';
+    return this.request(`/staff/services${qs}`);
+  },
+
+  async saveStaffDiagnosticService(payload) {
+    return this.request('/staff/services', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async verifyStaffDiagnosticService(serviceId, facilityId) {
+    return this.request(`/staff/services/${encodeURIComponent(serviceId)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ facilityId })
+    });
+  },
+
+  async getStaffDiagnosticAppointments(facilityId) {
+    const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : '';
+    return this.request(`/staff/diagnostic-appointments${qs}`);
+  },
+
+  async updateStaffDiagnosticAppointment(id, status, facilityNote = '') {
+    return this.request(`/staff/diagnostic-appointments/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, facilityNote })
+    });
+  },
+
+  // --- Admin Diagnostic Management ---
+  async getAdminDiagnosticServices() {
+    return this.request('/admin/services');
+  },
+
+  async createAdminDiagnosticService(payload) {
+    return this.request('/admin/services', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async updateAdminDiagnosticService(id, payload) {
+    return this.request(`/admin/services/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  async moderateFacilityService(id, verificationStatus, notes = '') {
+    return this.request(`/admin/facility-services/${encodeURIComponent(id)}/moderate`, {
+      method: 'PATCH',
+      body: JSON.stringify({ verificationStatus, notes })
+    });
+  },
+
+  async getAdminServiceReports() {
+    return this.request('/admin/service-reports');
   }
 };

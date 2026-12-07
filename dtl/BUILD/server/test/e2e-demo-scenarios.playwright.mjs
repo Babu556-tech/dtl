@@ -137,6 +137,7 @@ async function main() {
     await patRecoverCtx.close();
 
     // --- SCENARIO 5: Concurrent Last-Unit Reservation at F2 (Azithral 500 = 1 unit) ---
+    await Facility.updateOne({ id: 'F2' }, { $set: { 'opening_hours.is_24x7': true } });
     const [r1, r2] = await Promise.all([
       fetch(`${baseUrl}/reservations`, {
         method: 'POST',

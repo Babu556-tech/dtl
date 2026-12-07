@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { apiClient } from '../../services/api';
 import { getTranslatedErrorMessage } from '../../lib/errorMessages';
 import ExcelUploadModal from './ExcelUploadModal';
+import StaffDiagnosticsTab from './StaffDiagnosticsTab';
 import {
   Building2, Search, Plus, Trash2, CheckCircle2, Clock,
   AlertTriangle, RefreshCw, MapPin, Phone, Ticket, Check, X,
   FileSpreadsheet, Microscope, Save, LogOut, CalendarCheck2, PackageCheck
 } from 'lucide-react';
 
-const ENABLE_DIAGNOSTICS = import.meta.env.VITE_ENABLE_DIAGNOSTICS === 'true';
+const ENABLE_DIAGNOSTICS = import.meta.env.VITE_ENABLE_DIAGNOSTICS !== 'false';
 
 const DEMO_STAFF_ACCOUNTS = [
   { id: 'F1', label: 'F1 · Arogya Jan Aushadhi', email: 'kendra.jayanagar@swasthya.demo' },
@@ -142,11 +143,6 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
       setInventory(invData.items || []);
       setReservations(resData.reservations || []);
       setStagedChanges({});
-
-      if (ENABLE_DIAGNOSTICS) {
-        const srvData = await apiClient.getFacilityServices(facilityId);
-        setDiagnosticServices(srvData.services || []);
-      }
     } catch (err) {
       setStatusBanner({ success: false, message: getTranslatedErrorMessage(err, t) });
     }
@@ -589,6 +585,7 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
     { id: 'today', label: 'Today', icon: Clock },
     { id: 'stock', label: 'Stock', icon: PackageCheck },
     { id: 'collect', label: 'Collect', icon: Ticket },
+    ...(ENABLE_DIAGNOSTICS ? [{ id: 'diagnostics', label: 'Services', icon: Microscope }] : []),
     { id: 'hours', label: 'More', icon: CalendarCheck2 }
   ];
 
@@ -673,11 +670,6 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
             </button>
           );
         })}
-        {ENABLE_DIAGNOSTICS && (
-          <button type="button" onClick={() => setActiveTab('diagnostics')} style={{ minHeight: '44px', padding: '0 12px', border: 'none', borderRadius: '8px', background: activeTab === 'diagnostics' ? '#0f766e' : 'transparent', color: activeTab === 'diagnostics' ? '#fff' : '#334155', fontWeight: 700 }}>
-            <Microscope size={14} /> Diagnostics
-          </button>
-        )}
       </nav>
 
       {statusBanner && (
@@ -1126,8 +1118,8 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
         </div>
       )}
 
-      {/* Mobile Bottom Nav for Staff (Today | Stock | Collect | More) */}
-      <nav className="mobile-bottom-nav" aria-label="Staff Mobile Navigation">
+      {/* Mobile Bottom Nav for Staff */}
+      <nav className="mobile-bottom-nav" aria-label="Staff Mobile Navigation" style={{ gridTemplateColumns: `repeat(${staffTabs.length}, minmax(0, 1fr))` }}>
         {staffTabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -1158,6 +1150,11 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
           );
         })}
       </nav>
+
+      {/* TAB: DIAGNOSTIC SERVICES */}
+      {activeTab === 'diagnostics' && activeFacility && (
+        <StaffDiagnosticsTab facilityId={activeFacility.id} isVerified={isFacilityVerified} />
+      )}
 
       {/* TAB 3: OPENING HOURS */}
       {activeTab === 'hours' && (

@@ -299,7 +299,24 @@ export const translations = {
     stock_no_info: "No information",
     not_found_title: "Page not found",
     not_found_sub: "The page you requested does not exist.",
-    back_to_search: "Back to Search"
+    back_to_search: "Back to Search",
+    nav_services: "Services",
+    services_title: "Diagnostic Services",
+    services_subhead: "Understand common lab tests & scans, check preparation rules, and see verified facility availability.",
+    services_search_placeholder: "Search test or scan (e.g., CBC, HbA1c, TSH, ECG, MRI)...",
+    services_all_categories: "All",
+    services_cat_blood: "Blood Tests",
+    services_cat_organ: "Organ Function",
+    services_cat_urine: "Urine",
+    services_cat_cardiac: "Cardiac",
+    services_cat_imaging: "Imaging",
+    services_view_details: "View Details",
+    services_disclaimer: "Information provided here is for general understanding. Preparation and clinical requirements may vary. Follow instructions from your healthcare professional or diagnostic facility.",
+    services_listen: "Listen",
+    services_stop_audio: "Stop audio",
+    services_compare_btn: "Compare Facilities",
+    services_request_appt: "Request Appointment",
+    services_price_not_provided: "Price not provided by facility."
   },
 
   kn: {
@@ -602,7 +619,24 @@ export const translations = {
     stock_no_info: "ಮಾಹಿತಿ ಇಲ್ಲ",
     not_found_title: "ಪುಟ ಕಂಡುಬಂದಿಲ್ಲ",
     not_found_sub: "ನೀವು ಹುಡುಕಿದ ಪುಟ ಲಭ್ಯವಿಲ್ಲ.",
-    back_to_search: "ಹುಡುಕಾಟಕ್ಕೆ ಹಿಂತಿರುಗಿ"
+    back_to_search: "ಹುಡುಕಾಟಕ್ಕೆ ಹಿಂತಿರುಗಿ",
+    nav_services: "ಪರೀಕ್ಷೆಗಳು",
+    services_title: "ರೋಗನಿರ್ಣಯ ಸೇವೆಗಳು",
+    services_subhead: "ಸಾಮಾನ್ಯ ರಕ್ತ ಪರೀಕ್ಷೆಗಳು ಮತ್ತು ಸ್ಕ್ಯಾನ್‌ಗಳ ಮಾಹಿತಿ, ಸಿದ್ಧತೆ ನಿಯಮಗಳು ಮತ್ತು ಕೇಂದ್ರದ ಲಭ್ಯತೆಯನ್ನು ನೋಡಿ.",
+    services_search_placeholder: "ಪರೀಕ್ಷೆ ಅಥವಾ ಸ್ಕ್ಯಾನ್ ಹುಡುಕಿ (ಉದಾ: CBC, HbA1c, TSH, ECG, MRI)...",
+    services_all_categories: "ಎಲ್ಲಾ",
+    services_cat_blood: "ರಕ್ತ ಪರೀಕ್ಷೆಗಳು",
+    services_cat_organ: "ಅಂಗಾಂಗ ಕಾರ್ಯ",
+    services_cat_urine: "ಮೂತ್ರ ಪರೀಕ್ಷೆ",
+    services_cat_cardiac: "ಹೃದಯ ಪರೀಕ್ಷೆಗಳು",
+    services_cat_imaging: "ಇಮೇಜಿಂಗ್",
+    services_view_details: "ವಿವರ ನೋಡಿ",
+    services_disclaimer: "ಇಲ್ಲಿ ನೀಡಲಾದ ಮಾಹಿತಿಯು ಸಾಮಾನ್ಯ ತಿಳುವಳಿಕೆಗಾಗಿ ಮಾತ್ರ. ಸಿದ್ಧತೆ ಮತ್ತು ವೈದ್ಯಕೀಯ ಅಗತ್ಯಗಳು ಬದಲಾಗಬಹುದು. ನಿಮ್ಮ ವೈದ್ಯರು ಅಥವಾ ಕೇಂದ್ರದ ಸೂಚನೆಗಳನ್ನು ಅನುಸರಿಸಿ.",
+    services_listen: "ಕೇಳಿ",
+    services_stop_audio: "ಆಡಿಯೋ ನಿಲ್ಲಿಸಿ",
+    services_compare_btn: "ಕೇಂದ್ರಗಳನ್ನು ಹೋಲಿಸಿ",
+    services_request_appt: "ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ವಿನಂತಿಸಿ",
+    services_price_not_provided: "ಕೇಂದ್ರದಿಂದ ಬೆಲೆ ನೀಡಲಾಗಿಲ್ಲ."
   },
 
   hi: {
@@ -905,6 +939,23 @@ export const translations = {
     stock_no_info: "कोई जानकारी नहीं",
     not_found_title: "पेज नहीं मिला",
     not_found_sub: "आपने जो पेज खोला है वह मौजूद नहीं है।",
-    back_to_search: "खोज पर वापस जाएं"
+    back_to_search: "खोज पर वापस जाएं",
+    nav_services: "जांच सेवाएं",
+    services_title: "डायग्नोस्टिक और जांच सेवाएं",
+    services_subhead: "लैब टेस्ट व स्कैन के बारे में समझें, तैयारी के नियम देखें और सत्यापित केंद्रों की उपलब्धता जांचें।",
+    services_search_placeholder: "टेस्ट या स्कैन खोजें (जैसे CBC, HbA1c, TSH, ECG, MRI)...",
+    services_all_categories: "सभी",
+    services_cat_blood: "रक्त जांच",
+    services_cat_organ: "अंग कार्य जांच",
+    services_cat_urine: "मूत्र जांच",
+    services_cat_cardiac: "हृदय जांच",
+    services_cat_imaging: "इमेजिंग",
+    services_view_details: "विवरण देखें",
+    services_disclaimer: "यहाँ दी गई जानकारी केवल सामान्य समझ के लिए है। तैयारी और चिकित्सकीय आवश्यकताएं बदल सकती हैं। अपने डॉक्टर या डायग्नोस्टिक केंद्र के निर्देशों का पालन करें।",
+    services_listen: "सुनें",
+    services_stop_audio: "ऑडियो रोकें",
+    services_compare_btn: "केंद्रों की तुलना करें",
+    services_request_appt: "अपॉइंटमेंट अनुरोध करें",
+    services_price_not_provided: "केंद्र द्वारा शुल्क नहीं दिया गया है।"
   }
 };

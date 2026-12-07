@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Search, CalendarCheck2, Building2, Menu, WifiOff, Globe, Pill } from 'lucide-react';
+import { Search, CalendarCheck2, Building2, Stethoscope, Menu, WifiOff, Globe, Pill } from 'lucide-react';
 import { COLORS } from '../design-system/tokens';
 import type { LanguageCode } from '../types/domain';
 
@@ -19,6 +19,7 @@ export default function AppShell({ children, lang, onChangeLang, online, t }: Ap
     { to: '/', label: t.nav_search || 'Search', icon: Search, isActive: (p: string) => p === '/' || p.startsWith('/search') || p.startsWith('/medicine/') },
     { to: '/reservations', label: t.nav_reservations || 'Reservations', icon: CalendarCheck2, isActive: (p: string) => p.startsWith('/reservations') || p.startsWith('/r/') },
     { to: '/pharmacies', label: t.nav_pharmacies || 'Pharmacies', icon: Building2, isActive: (p: string) => p.startsWith('/pharmacies') },
+    { to: '/services', label: t.nav_services || 'Services', icon: Stethoscope, isActive: (p: string) => p.startsWith('/services') },
     { to: '/more', label: t.nav_more || 'More', icon: Menu, isActive: (p: string) => p.startsWith('/more') || p.startsWith('/privacy') || p.startsWith('/about') }
   ];
 
@@ -155,8 +156,12 @@ export default function AppShell({ children, lang, onChangeLang, online, t }: Ap
         {children}
       </main>
 
-      {/* Mobile Bottom Navigation (4 destinations max, >=44px touch targets) */}
-      <nav className="mobile-bottom-nav" aria-label="Mobile Bottom Navigation">
+      {/* Mobile Bottom Navigation (5 destinations, >=44px touch targets) */}
+      <nav
+        className="mobile-bottom-nav"
+        aria-label="Mobile Bottom Navigation"
+        style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+      >
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = item.isActive(location.pathname);

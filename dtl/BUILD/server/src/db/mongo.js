@@ -230,22 +230,120 @@ const InventoryHistorySchema = new mongoose.Schema({
   changed_at: { type: Date, default: Date.now }
 });
 
-// 7. Service Schema (Diagnostics - disabled behind flag)
+// 7. Diagnostic Service Master Catalogue Schema (curated 14 MVP services across 5 categories)
 const ServiceSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true, index: true },
   name: { type: String, required: true, index: true },
-  category: { type: String, required: true }
+  slug: { type: String, unique: true, sparse: true, index: true },
+  category: {
+    type: String,
+    enum: ['Blood Tests', 'Organ Function', 'Urine', 'Cardiac', 'Imaging'],
+    required: true,
+    index: true
+  },
+  shortDescription: { type: String, default: '' },
+  fullDescription: { type: String, default: '' },
+  whatItMeasures: [{ type: String }],
+  commonUses: [{ type: String }],
+  sampleOrProcedure: { type: String, default: '' },
+  howItWorks: { type: String, default: '' },
+  preparation: { type: String, default: '' },
+  fastingRequirement: { type: String, default: '' },
+  procedureDuration: { type: String, default: null },
+  reportingTimeInformation: { type: String, default: null },
+  appointmentInformation: { type: String, default: '' },
+  importantNotes: [{ type: String }],
+  searchAliases: [{ type: String }],
+  educationalSources: [
+    {
+      title: String,
+      organization: String,
+      url: String
+    }
+  ],
+  isActive: { type: Boolean, default: true, index: true },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
 });
 
-// 8. Facility Service Mapping
+// 8. Facility Service Relationship & Verified Availability
 const FacilityServiceSchema = new mongoose.Schema({
+  id: { type: String, index: true },
   facility_id: { type: String, required: true, index: true },
   service_id: { type: String, required: true, index: true },
-  available: { type: Boolean, default: true },
-  price: { type: Number, default: 0 },
-  last_updated: { type: Date, default: Date.now }
+  availability_status: {
+    type: String,
+    enum: [
+      'AVAILABLE',
+      'LIMITED_AVAILABILITY',
+      'APPOINTMENT_REQUIRED',
+      'TEMPORARILY_UNAVAILABLE',
+      'NOT_OFFERED',
+      'UNVERIFIED'
+    ],
+    default: 'UNVERIFIED',
+    index: true
+  },
+  available: { type: Boolean, default: false },
+  price: { type: Number, default: null },
+  currency: { type: String, default: 'INR' },
+  turnaround_time: { type: String, default: null },
+  appointment_required: { type: Boolean, default: false },
+  home_collection_available: { type: Boolean, default: false },
+  supports_appointment_request: { type: Boolean, default: true },
+  last_verified_at: { type: Date, default: null, index: true },
+  last_updated: { type: Date, default: Date.now },
+  verified_by: { type: String, default: null },
+  verification_status: {
+    type: String,
+    enum: ['unverified', 'verified', 'suspended'],
+    default: 'unverified',
+    index: true
+  },
+  notes: { type: String, default: null },
+  created_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now }
 });
 FacilityServiceSchema.index({ facility_id: 1, service_id: 1 }, { unique: true });
+
+// 8b. Diagnostic Appointment Request Lifecycle (separate from 4-hour medicine reservations)
+const DiagnosticAppointmentSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true, index: true },
+  reference_number: { type: String, required: true, unique: true, index: true },
+  access_secret_hash: { type: String, required: true },
+  idempotency_key: { type: String, unique: true, sparse: true, index: true },
+  patient_name: { type: String, required: true },
+  patient_contact: { type: String, required: true },
+  service_id: { type: String, required: true, index: true },
+  facility_id: { type: String, required: true, index: true },
+  preferred_date: { type: String, required: true },
+  preferred_time: { type: String, default: null },
+  message: { type: String, default: null },
+  status: {
+    type: String,
+    enum: [
+      'REQUESTED',
+      'PENDING_FACILITY_CONFIRMATION',
+      'CONFIRMED',
+      'REJECTED',
+      'CANCELLED',
+      'COMPLETED'
+    ],
+    default: 'REQUESTED',
+    index: true
+  },
+  status_history: [
+    {
+      status: { type: String, required: true },
+      at: { type: Date, default: Date.now },
+      by: { type: String, default: 'patient' },
+      reason: { type: String, default: null }
+    }
+  ],
+  facility_note: { type: String, default: null },
+  created_at: { type: Date, default: Date.now, index: true },
+  updated_at: { type: Date, default: Date.now }
+});
 
 // 9. Reservation Schema
 const StatusHistoryEntrySchema = new mongoose.Schema({
@@ -399,6 +497,8 @@ function haversineDistance(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
+const ServiceModel = mongoose.models.Service || mongoose.model('Service', ServiceSchema);
+
 const models = {
   User: mongoose.models.User || mongoose.model('User', UserSchema),
   Facility: mongoose.models.Facility || mongoose.model('Facility', FacilitySchema),
@@ -406,8 +506,10 @@ const models = {
   Medicine: mongoose.models.Medicine || mongoose.model('Medicine', MedicineSchema),
   Inventory: mongoose.models.Inventory || mongoose.model('Inventory', InventorySchema),
   InventoryHistory: mongoose.models.InventoryHistory || mongoose.model('InventoryHistory', InventoryHistorySchema),
-  Service: mongoose.models.Service || mongoose.model('Service', ServiceSchema),
+  Service: ServiceModel,
+  DiagnosticService: ServiceModel,
   FacilityService: mongoose.models.FacilityService || mongoose.model('FacilityService', FacilityServiceSchema),
+  DiagnosticAppointment: mongoose.models.DiagnosticAppointment || mongoose.model('DiagnosticAppointment', DiagnosticAppointmentSchema),
   Reservation: mongoose.models.Reservation || mongoose.model('Reservation', ReservationSchema),
   Feedback: mongoose.models.Feedback || mongoose.model('Feedback', FeedbackSchema),
   Report: mongoose.models.Report || mongoose.model('Report', ReportSchema),

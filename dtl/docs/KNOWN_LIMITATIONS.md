@@ -11,8 +11,9 @@
 4. **Medicine & Facility Data Provenance:**
    - The 4 demo pharmacies (`F1–F4`), placeholder telephone numbers (`+91-80-0000-010x`), and curated 90-medicine prices are demonstration data isolated in `medicine_platform_demo`. Real pharmacy opening hours, verified phone numbers, and committed staff update cadence must be provided by participating stores before live rollout. Unverified manufacturers are marked `Unknown` rather than guessed.
 5. **Vercel Deployment & DPDP Legal Review:**
-   - Vercel configuration (`BUILD/vercel.json`, `BUILD/api/index.js`) is complete and tested locally via `serverless-handler.test.js`, but live cloud preview deployment was not run without `VERCEL_TOKEN`.
+   - Vercel configuration (`vercel.json`, `api/index.js`, `dtl/BUILD/vercel.json`, `dtl/BUILD/api/index.js`) is tested locally via `serverless-handler.test.js` and `npm run vercel-build`. Live `https://dtl-liard.vercel.app/` returned `500 FUNCTION_INVOCATION_FAILED` prior to this push; redeploying from the updated GitHub `main` branch with `MONGODB_URI`, `MONGODB_DB`, and `JWT_SECRET` configured in Vercel Dashboard is required to verify live cloud endpoints.
    - The `/privacy` notice describes DPDP-aligned minimization and 90-day retention mechanics but is **not** a substitute for formal institutional Data Protection Officer legal review.
-6. **Live Usability Evidence Pending:**
-   - Automated E2E and keyboard-only tests passed, while real-human usability trials in [OBSERVATION_LOG.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/validation/OBSERVATION_LOG.md) remain open for execution with actual participants.
+6. **Physical Microphone & Real Diagnostic Facility Validation Pending:**
+   - Web Speech (`SpeechRecognition` / `speechSynthesis`) permission denied, empty transcript, start/stop toggle, and unsupported browser fallbacks were verified via Playwright mocks in headless Edge; physical microphone hardware capture across Android/iOS browsers remains untested in CI.
+   - Real-human usability trials and real diagnostic facility onboarding (replacing synthetic `FacilityService` entries in `medicine_platform_demo`) remain open before production rollout.
 

@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { User, Facility, StaffJoinRequest, AuditLog } = require('../../db/mongo');
-const { JWT_SECRET, JWT_EXPIRY, REFRESH_TOKEN_EXPIRY } = require('../../config/constants');
+const { getJwtSecret, JWT_EXPIRY, REFRESH_TOKEN_EXPIRY } = require('../../config/constants');
 const { validateOpeningHoursInput } = require('../../domain/openingHours');
 const { setSessionCookie, clearSessionCookie } = require('../../middleware/auth');
 const Notifier = require('../notifications/notifier');
@@ -82,8 +82,9 @@ const authController = {
       }
 
       const tokenPayload = { userId: user.id, username: user.username, role: user.role, email: user.email };
-      const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRY });
-      const refreshToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY });
+      const jwtSecret = getJwtSecret();
+      const accessToken = jwt.sign(tokenPayload, jwtSecret, { expiresIn: JWT_EXPIRY });
+      const refreshToken = jwt.sign(tokenPayload, jwtSecret, { expiresIn: REFRESH_TOKEN_EXPIRY });
       setSessionCookie(res, accessToken);
 
       return res.json({
@@ -102,7 +103,7 @@ const authController = {
       });
     } catch (err) {
       console.error('[AUTH] Login error:', err);
-      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+      return res.status(err.status || 500).json({ error: { code: err.code || 'SERVER_ERROR', message: err.message } });
     }
   },
 
@@ -298,8 +299,9 @@ const authController = {
       }
 
       const tokenPayload = { userId: newUser.id, username: newUser.username, role: newUser.role, email: newUser.email };
-      const accessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRY });
-      const refreshToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRY });
+      const jwtSecret = getJwtSecret();
+      const accessToken = jwt.sign(tokenPayload, jwtSecret, { expiresIn: JWT_EXPIRY });
+      const refreshToken = jwt.sign(tokenPayload, jwtSecret, { expiresIn: REFRESH_TOKEN_EXPIRY });
       setSessionCookie(res, accessToken);
 
       return res.status(201).json({
@@ -318,7 +320,7 @@ const authController = {
       });
     } catch (err) {
       console.error('[AUTH] Registration error:', err);
-      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+      return res.status(err.status || 500).json({ error: { code: err.code || 'SERVER_ERROR', message: err.message } });
     }
   },
 
@@ -330,14 +332,15 @@ const authController = {
         return res.status(400).json({ error: { code: 'TOKEN_REQUIRED', message: 'Refresh token is required' } });
       }
 
-      const decoded = jwt.verify(refreshToken, JWT_SECRET);
+      const jwtSecret = getJwtSecret();
+      const decoded = jwt.verify(refreshToken, jwtSecret);
       const user = await User.findOne({ id: decoded.userId }).lean();
       if (!user) {
         return res.status(401).json({ error: { code: 'USER_NOT_FOUND', message: 'User does not exist' } });
       }
 
       const tokenPayload = { userId: user.id, role: user.role, username: user.username, email: user.email };
-      const newAccessToken = jwt.sign(tokenPayload, JWT_SECRET, { expiresIn: JWT_EXPIRY });
+      const newAccessToken = jwt.sign(tokenPayload, jwtSecret, { expiresIn: JWT_EXPIRY });
 
       return res.json({ accessToken: newAccessToken });
     } catch (err) {

@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { JWT_SECRET, SESSION_COOKIE_NAME } = require('../config/constants');
+const { getJwtSecret, SESSION_COOKIE_NAME } = require('../config/constants');
 const { User, Facility } = require('../db/mongo');
 
 function parseCookies(cookieHeader) {
@@ -67,7 +67,7 @@ async function authenticate(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
     const user = await User.findOne({ id: decoded.userId }).lean();
     if (!user) {
       return res.status(401).json({
@@ -85,6 +85,11 @@ async function authenticate(req, res, next) {
     req.user = user;
     next();
   } catch (err) {
+    if (err?.code === 'AUTH_CONFIG_ERROR') {
+      return res.status(503).json({
+        error: { code: 'AUTH_CONFIG_ERROR', message: 'Authentication service is not configured on this deployment' }
+      });
+    }
     return res.status(401).json({
       error: { code: 'INVALID_TOKEN', message: 'Token is invalid or has expired' }
     });
@@ -95,7 +100,7 @@ async function optionalAuth(req, res, next) {
   const token = extractToken(req);
   if (token) {
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const decoded = jwt.verify(token, getJwtSecret());
       const user = await User.findOne({ id: decoded.userId }).lean();
       if (user && (!user.status || user.status === 'active')) {
         req.user = user;

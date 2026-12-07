@@ -8,16 +8,19 @@ All metrics below come strictly from observed executions against `medicine_platf
 
 | Check | Command | Outcome | Observed Result |
 |---|---|---|---|
-| **TypeScript Check** | `npx tsc --noEmit` (`BUILD/client`) | **PASS** | `0` type errors across `tsconfig.json` (`domain.ts`, `App.tsx`, `HomePage.tsx`, `MedicineDetailPage.tsx`, `ReservationDetailPage.tsx`, hooks & libs). |
-| **Production Build & Splitting** | `npm run build:client` | **PASS** | `vite v8.3.5` built in `913ms`; entry `dist/assets/index-BTcdceZ-.js` = `459.40 kB` (`132.65 kB` gz reported by Vite; `128.44 kB` gz MiB-normalized `< 200 kB`). Lazy chunks: `MapComponent-CkPFmNE1.js` (`46.44 kB` gz), `xlsx-Sx6neS5-.js` (`141.18 kB` gz), `FacilityView-kUnacyzn.js` (`13.00 kB` gz), `AdminView-D9ho4GKZ.js` (`7.39 kB` gz). |
-| **Lint** | `npm run lint` | **PASS** | `oxlint` exited `0` (0 errors; non-blocking hook/unused warnings remain). |
-| **Translation Parity** | `npm run test:i18n` | **PASS** | `273 synchronized keys across en, kn, hi.` |
+| **TypeScript Check** | `.\client\node_modules\.bin\tsc.cmd -p .\client\tsconfig.json --noEmit` | **PASS** | `0` type errors across `client/tsconfig.json`. |
+| **Production Build & Splitting** | `npm run vercel-build` (repo root) | **PASS** | `vite v8.3.5` built in `618ms`; entry `dist/assets/index-C0L601Cw.js` = `478.25 kB` (`136.57 kB` gz Vite / `132.33 kB` gz MiB-normalized `< 200 kB`). Lazy chunks: `ServicesPage-D2w69jAf.js` (`2.04 kB` gz), `ServiceDetailPage-CarBleYr.js` (`5.76 kB` gz), `MapComponent-Cq9ATXav.js` (`47.12 kB` gz), `xlsx-Sx6neS5-.js` (`141.18 kB` gz), `FacilityView-DuLIn2o3.js` (`14.34 kB` gz), `AdminView-CnR_sFQp.js` (`8.64 kB` gz). |
+| **Lint** | `npm run lint` | **PASS** | `oxlint` exited `0` (`0` errors; non-blocking warnings remain). |
+| **Translation Parity** | `npm run test:i18n` | **PASS** | `290 synchronized keys across en, kn, hi.` |
 
 ---
 
-## 2. Backend Unit & Integration Suite (`npm test`, 42/42 Passed)
+## 2. Backend Unit & Integration Suite (`npm test`, 50/50 Passed)
 
-Duration: `4758.63ms` (`42 pass, 0 fail, 0 skipped`). Covers:
+Duration: `3012.08ms` (`50 pass, 0 fail, 0 skipped`). Includes all prior 10 suites plus:
+- `serverless-handler.test.js` (`2/2`): Tests `BUILD/api/index.js`, `dtl/api/index.js`, and root `api/index.js`; verifies `/api/v1/health` and `/api/v1/search/medicines?q=paracetamol` succeed cleanly even if `JWT_SECRET` is unset in `VERCEL=1` mode while `/api/v1/me` fails safely with `503 AUTH_CONFIG_ERROR`.
+- `diagnostic-services.test.js` (`6/6`): Exact `14` curated services across `5` categories, abbreviation/category search (`CBC`, `MRI`), availability freshness evaluator (`UNVERIFIED`, `STALE`), `"Price not provided by facility"` fallback, appointment request deduplication + SHA-256 secret IDOR checks + cancellation, and strict staff/admin RBAC.
+- `search-alternatives.test.js` (`6/6`): Includes `/facilities/nearby` outside-25 km fallback so verified pharmacies always display nearest-first.
 - `availability.test.js` (`8/8`): freshness strictly from `last_verified_at`, missing row -> `unknown`, inconsistent counts -> `needs_confirmation`, `CLOSING_SOON` `<60m`, closing-time cap.
 - `auth.test.js` (`3/3`): role & password validation, no admin self-registration, `/admin` RBAC enforcement.
 - `reservations.test.js` (`7/7`): concurrency race on last unit (`1` succeeds, `1` fails), zero inventory auto-creation, facility-scoped pickup codes, cancel + sweeper once-only stock release, collect consistency.
@@ -31,13 +34,14 @@ Duration: `4758.63ms` (`42 pass, 0 fail, 0 skipped`). Covers:
 
 ---
 
-## 3. End-to-End Playwright, Responsive, Keyboard & Accessibility Suites (`npm run test:e2e`, 5/5 Passed)
+## 3. End-to-End Playwright, Responsive, Keyboard & Accessibility Suites (`npm run test:e2e`, 6/6 Passed)
 
 1. `e2e-patient.playwright.mjs`: Search `paracetamol`, `/medicine/:id`, separate Stock Status & Freshness pills, `Reserve medicine`, `/r/:id#secret` in isolated browser context, cancel -> `Find this medicine at another pharmacy`; `360×800` & `1280×800` zero horizontal overflow.
 2. `e2e-staff.playwright.mjs`: `/staff` login, 10-row verify/edit with review confirmation modal, pickup lookup & dispense, CSV cross-facility reject + verified commit, `360×800` zero overflow.
 3. `e2e-admin.playwright.mjs`: `/admin` live metrics, verify/suspend + audit log verification, `Staff Access` tab, facility stale drill-down, `360×800` zero overflow.
-4. `e2e-quality-axe.playwright.mjs`: Bundle budget `< 200 kB` gz (`128.44 kB`), Demo DB count (`4 / 90 / 354`), `@axe-core/playwright` (`0` critical/serious WCAG 2.2 AA violations), `>= 44px` primary touch targets, `/privacy` route.
+4. `e2e-quality-axe.playwright.mjs`: Bundle budget `< 200 kB` gz (`132.33 kB`), Demo DB count (`4 / 90 / 354`), `@axe-core/playwright` (`0` critical/serious WCAG 2.2 AA violations), `>= 44px` primary touch targets, `/privacy` route.
 5. `e2e-demo-scenarios.playwright.mjs`: Full scripted **Scenarios 1–8** against `medicine_platform_demo`, keyboard-only patient journey (`Tab`/`Enter`), PWA `manifest.webmanifest` check, and `0` horizontal overflow across **`360×800`, `375×812`, `390×844`, `768×1024`, `1280×800`**.
+6. `e2e-services-audio.playwright.mjs`: Web Speech voice search (unsupported browser fallback, permission denied, empty speech, start/stop toggle, editable transcript confirmation), `/services` 14-service catalog & category/keyword search, `/services/srv-cbc` educational content & disclaimer, `/services/srv-mri-scan` facility comparison & appointment request/cancel lifecycle, plus `@axe-core/playwright` WCAG check (`0` critical/serious violations at `360×800`).
 
 ---
 

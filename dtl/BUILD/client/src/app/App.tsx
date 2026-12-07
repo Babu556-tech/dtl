@@ -18,6 +18,8 @@ import { apiClient } from '../services/api';
 
 const FacilityView = lazy(() => import('../features/pharmacy/FacilityView'));
 const AdminView = lazy(() => import('../features/admin/AdminView'));
+const ServicesPage = lazy(() => import('../features/services/ServicesPage'));
+const ServiceDetailPage = lazy(() => import('../features/services/ServiceDetailPage'));
 
 export default function App() {
   const navigate = useNavigate();
@@ -84,6 +86,22 @@ export default function App() {
       <Route
         path="/pharmacies"
         element={withShell(<PharmaciesPage t={t} location={location} />)}
+      />
+      <Route
+        path="/services"
+        element={withShell(
+          <Suspense fallback={<div style={{ padding: '32px', textAlign: 'center', color: '#475569' }}>Loading Diagnostic Services...</div>}>
+            <ServicesPage t={t} />
+          </Suspense>
+        )}
+      />
+      <Route
+        path="/services/:id"
+        element={withShell(
+          <Suspense fallback={<div style={{ padding: '32px', textAlign: 'center', color: '#475569' }}>Loading Service Details...</div>}>
+            <ServiceDetailPage t={t} lang={lang} location={location} />
+          </Suspense>
+        )}
       />
       <Route
         path="/reservations"

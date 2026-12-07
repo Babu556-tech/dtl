@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Mic, MicOff, MapPin, Navigation, Clock, ArrowRight,
@@ -64,13 +64,28 @@ export default function HomePage({
 
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const [voiceHeard, setVoiceHeard] = useState('');
+  const [voiceNotice, setVoiceNotice] = useState('');
   const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
+  const speechSupported =
+    typeof window !== 'undefined' &&
+    Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
   const mapPickerOpen = showMapPicker || (Boolean(locationError) && !dismissedErrorPicker);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [payload, setPayload] = useState<any>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.abort();
+      } catch {}
+      recognitionRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     setInputVal(urlQuery);
@@ -102,7 +117,7 @@ export default function HomePage({
     });
 
     return () => { cancelled = true; };
-  }, [urlQuery, location.lat, location.lng, lang]);
+  }, [urlQuery, location.lat, location.lng, lang, retryNonce]);
 
   // Debounced autocomplete suggestions
   useEffect(() => {
@@ -130,32 +145,82 @@ export default function HomePage({
     }
     setShowSuggest(false);
     setVoiceHeard('');
-    setSearchParams({ q: clean });
+    setVoiceNotice('');
+    if (clean === urlQuery) {
+      setRetryNonce(n => n + 1);
+    } else {
+      setSearchParams({ q: clean });
+    }
   };
 
   const handleVoiceSearch = () => {
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setError('Voice recognition is unavailable on this browser. Please type your medicine name.');
+    if (listening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      setListening(false);
       return;
     }
+
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setVoiceNotice('Voice input is not supported in this browser. Please type your search.');
+      return;
+    }
+
+    try {
+      recognitionRef.current?.abort();
+    } catch {}
+
+    setVoiceNotice('');
+    setVoiceHeard('');
     const rec = new SpeechRec();
+    recognitionRef.current = rec;
     rec.lang = lang === 'kn' ? 'kn-IN' : (lang === 'hi' ? 'hi-IN' : 'en-IN');
     rec.interimResults = false;
     rec.maxAlternatives = 1;
-    setListening(true);
+
+    let manualAbort = false;
+    rec.onstart = () => setListening(true);
     rec.onresult = (evt: any) => {
-      const transcript = evt.results?.[0]?.[0]?.transcript || '';
+      const transcript = String(evt?.results?.[0]?.[0]?.transcript || '').trim();
+      setListening(false);
+      if (!transcript) {
+        setVoiceNotice('No speech was detected. Tap the microphone to try again or type your medicine name.');
+        return;
+      }
       setVoiceHeard(transcript);
       setInputVal(transcript);
-      setListening(false);
     };
-    rec.onerror = () => {
+    rec.onerror = (evt: any) => {
       setListening(false);
-      setError('Could not capture voice cleanly. Please type the medicine name.');
+      const errCode = evt?.error;
+      if (errCode === 'aborted' || manualAbort) return;
+      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+        setVoiceNotice('Microphone permission was denied. Allow microphone access in browser settings or type to search.');
+      } else if (errCode === 'audio-capture') {
+        setVoiceNotice('No active microphone found on this device. Please type your medicine name.');
+      } else if (errCode === 'no-speech') {
+        setVoiceNotice('No speech detected. Speak clearly near the microphone or type your medicine name.');
+      } else if (errCode === 'network') {
+        setVoiceNotice('Browser speech recognition service could not connect. Please type your medicine name.');
+      } else {
+        setVoiceNotice('Could not capture voice cleanly. Please type your medicine name.');
+      }
     };
-    rec.onend = () => setListening(false);
-    rec.start();
+    rec.onend = () => {
+      setListening(false);
+      if (recognitionRef.current === rec) recognitionRef.current = null;
+    };
+
+    try {
+      setListening(true);
+      rec.start();
+    } catch (startErr: any) {
+      manualAbort = true;
+      setListening(false);
+      setVoiceNotice(startErr?.message ? `Could not start voice search (${startErr.message}). Type to search.` : 'Could not start voice search. Type to search.');
+    }
   };
 
   // Group search results cleanly into one distinct card per Medicine ID
@@ -237,36 +302,41 @@ export default function HomePage({
                 style={{
                   width: '100%',
                   minHeight: '48px',
-                  padding: '10px 44px 10px 14px',
+                  padding: speechSupported ? '10px 44px 10px 14px' : '10px 14px',
                   border: '2px solid #cbd5e1',
                   borderRadius: '12px',
                   fontSize: '16px',
                   background: '#ffffff'
                 }}
               />
-              <button
-                type="button"
-                onClick={handleVoiceSearch}
-                aria-label={listening ? 'Listening for voice query' : 'Voice search medicine'}
-                style={{
-                  position: 'absolute',
-                  right: '6px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: '38px',
-                  height: '38px',
-                  border: 'none',
-                  borderRadius: '8px',
-                  background: listening ? '#fef2f2' : '#f1f5f9',
-                  color: listening ? '#b91c1c' : '#334155',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer'
-                }}
-              >
-                {listening ? <MicOff size={18} /> : <Mic size={18} />}
-              </button>
+              {speechSupported && (
+                <button
+                  type="button"
+                  data-testid="voice-search-btn"
+                  onClick={handleVoiceSearch}
+                  aria-pressed={listening}
+                  aria-label={listening ? 'Stop voice search' : 'Voice search medicine'}
+                  title={listening ? 'Stop listening' : `Voice search (${lang === 'kn' ? 'ಕನ್ನಡ' : lang === 'hi' ? 'हिन्दी' : 'English'})`}
+                  style={{
+                    position: 'absolute',
+                    right: '6px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    width: '38px',
+                    height: '38px',
+                    border: listening ? '1px solid #fca5a5' : 'none',
+                    borderRadius: '8px',
+                    background: listening ? '#fef2f2' : '#f1f5f9',
+                    color: listening ? '#b91c1c' : '#334155',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {listening ? <MicOff size={18} /> : <Mic size={18} />}
+                </button>
+              )}
             </div>
 
             <button type="submit" className="btn-primary" style={{ minWidth: '108px', height: '48px' }}>
@@ -325,6 +395,44 @@ export default function HomePage({
           )}
         </form>
 
+        {!speechSupported && (
+          <p data-testid="voice-unsupported-note" style={{ marginTop: '6px', fontSize: '12px', color: '#475569' }}>
+            Voice search is unavailable in this browser; text search is ready above.
+          </p>
+        )}
+
+        {listening && (
+          <div
+            role="status"
+            data-testid="voice-listening-status"
+            style={{
+              marginTop: '10px',
+              padding: '10px 12px',
+              borderRadius: '10px',
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#991b1b',
+              fontSize: '13px',
+              fontWeight: 700,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <span>Listening ({lang === 'kn' ? 'ಕನ್ನಡ' : lang === 'hi' ? 'हिन्दी' : 'English'})... speak medicine name</span>
+            <button type="button" onClick={handleVoiceSearch} className="btn-secondary" style={{ minHeight: '34px', padding: '4px 10px', fontSize: '12px' }}>
+              Stop
+            </button>
+          </div>
+        )}
+
+        {voiceNotice && (
+          <p role="alert" data-testid="voice-error-banner" style={{ marginTop: '8px', fontSize: '13px', color: '#92400e', fontWeight: 600 }}>
+            {voiceNotice}
+          </p>
+        )}
+
         {/* Explicit Voice Transcript Confirmation */}
         {voiceHeard && (
           <div
@@ -343,10 +451,10 @@ export default function HomePage({
             }}
           >
             <span style={{ fontSize: '14px', fontWeight: 700, color: '#0f766e' }}>
-              {t.voice_heard_prefix || 'We heard:'} &ldquo;{voiceHeard}&rdquo;
+              {t.voice_heard_prefix || 'We heard:'} &ldquo;{voiceHeard}&rdquo; (edit above if needed)
             </span>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <button type="button" onClick={() => submitQuery(voiceHeard)} className="btn-primary" style={{ padding: '8px 14px' }}>
+              <button type="button" onClick={() => submitQuery(inputVal || voiceHeard)} className="btn-primary" style={{ padding: '8px 14px' }}>
                 {t.voice_confirm_search || 'Search this'}
               </button>
               <button type="button" onClick={() => { setVoiceHeard(''); setInputVal(''); }} className="btn-secondary">

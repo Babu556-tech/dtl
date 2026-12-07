@@ -30,11 +30,13 @@ const searchController = {
   // Autocomplete suggestions returning distinct strengths/forms & brand/generic labels (~8 items)
   async suggestMedicines(req, res) {
     try {
-      const q = (req.query.q || '').trim();
+      const rawQ = Array.isArray(req.query.q) ? req.query.q[0] : req.query.q;
+      const q = String(rawQ || '').slice(0, 120).trim();
       if (!q) {
         return res.json({ suggestions: [], is_symptom_intent: false });
       }
 
+      await searchIndexService.ensureLoaded();
       const { symptomCategory, matches } = await searchIndexService.searchCatalog(q);
       if (symptomCategory) {
         return res.json({
@@ -60,26 +62,30 @@ const searchController = {
 
       return res.json({ suggestions, is_symptom_intent: false });
     } catch (err) {
-      console.error('[SEARCH] Suggestions error:', err);
-      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+      console.error('[SEARCH] Suggestions error:', err?.message || err);
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to fetch suggestions right now.' } });
     }
   },
 
   // Stage 1: Eligibility via evaluateAvailability | Stage 2: Patient-selected sort (no composite score)
   async searchMedicines(req, res) {
     try {
-      const q = (req.query.q || '').trim();
-      const medicineIdFilter = (req.query.medicine_id || '').trim() || null;
-      const strengthFilter = (req.query.strength || '').trim() || null;
-      const formFilter = (req.query.form || '').trim() || null;
+      const rawQ = Array.isArray(req.query.q) ? req.query.q[0] : req.query.q;
+      const q = String(rawQ || '').slice(0, 120).trim();
+      const medicineIdFilter = String(req.query.medicine_id || '').trim() || null;
+      const strengthFilter = String(req.query.strength || '').trim() || null;
+      const formFilter = String(req.query.form || '').trim() || null;
       const sortMode = ['freshest', 'nearest', 'cheapest'].includes(req.query.sort) ? req.query.sort : 'freshest';
-      const userLat = parseFloat(req.query.lat) || 12.9298;
-      const userLng = parseFloat(req.query.lng) || 77.5838;
+      const parsedLat = Number(req.query.lat);
+      const parsedLng = Number(req.query.lng);
+      const userLat = Number.isFinite(parsedLat) ? parsedLat : 12.9298;
+      const userLng = Number.isFinite(parsedLng) ? parsedLng : 77.5838;
       const facilityType = req.query.facility_type || req.query.type || null;
       const inStockOnly = req.query.in_stock_only === 'true' || req.query.inStockOnly === 'true' || req.query.inStockOnly === true;
       const lang = ['en', 'kn', 'hi'].includes(req.query.lang) ? req.query.lang : 'en';
       const now = new Date();
-      await expireOverdueReservations({ now });
+      await expireOverdueReservations({ now }).catch((e) => console.warn('[SEARCH] lazy expiry warning:', e?.message));
+      await searchIndexService.ensureLoaded();
 
       let matchedEntries = [];
 
@@ -454,8 +460,8 @@ const searchController = {
         results
       });
     } catch (err) {
-      console.error('[SEARCH] Search error:', err);
-      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+      console.error('[SEARCH] Search error:', err?.message || err);
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to complete medicine search right now.' } });
     }
   },
 

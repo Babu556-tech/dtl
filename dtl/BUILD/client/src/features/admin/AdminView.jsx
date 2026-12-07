@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiClient } from '../../services/api';
 import { getTranslatedErrorMessage } from '../../lib/errorMessages';
 import AnalyticsGraphView from './AnalyticsGraphView';
+import AdminServicesTab from './AdminServicesTab';
 import {
   ShieldAlert, RefreshCw, BarChart3, ShieldCheck, ChevronDown, ChevronRight, LogOut, KeyRound, Users
 } from 'lucide-react';
@@ -327,6 +328,7 @@ export default function AdminView({ user, demoMode = false, onUserLogin, onLogou
           { id: 'stale', label: `Inventory Drill-Down (${staleFacilities.length})` },
           { id: 'reports', label: `Reports & Feedback (${reports.filter(r => r.status === 'open').length} open)` },
           { id: 'catalog', label: 'Master Catalog' },
+          { id: 'services', label: 'Diagnostic Services' },
           { id: 'audit', label: `Audit Logs (${auditLogs.length})` }
         ].map(tab => (
           <button
@@ -607,6 +609,8 @@ export default function AdminView({ user, demoMode = false, onUserLogin, onLogou
           <button type="submit" className="btn-primary" style={{ borderRadius: '10px' }}>Add Medicine to Catalog</button>
         </form>
       )}
+
+      {activeTab === 'services' && <AdminServicesTab />}
 
       {activeTab === 'audit' && (
         <div data-testid="admin-audit-tab" style={{ background: '#fff', borderRadius: '16px', padding: '22px', border: '1px solid #e2e8f0' }}>

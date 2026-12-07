@@ -6,9 +6,11 @@ process.env.MONGODB_URI = DEMO_URI;
 const constants = require('../config/constants');
 const {
   User, Facility, GenericGroup, Medicine, Inventory,
-  Reservation, Feedback, Report, SearchEvent, AuditLog, StaffJoinRequest
+  Reservation, Feedback, Report, SearchEvent, AuditLog, StaffJoinRequest,
+  Service, FacilityService, DiagnosticAppointment
 } = require('./mongo');
 const { DEMO_MEDICINES } = require('./demo-catalog');
+const { CURATED_DIAGNOSTIC_SERVICES } = require('../modules/services/serviceCatalogData');
 const { hashAccessSecret } = require('../services/reservationService');
 
 // Deterministic scrypt hashing (zero Math.random)
@@ -469,11 +471,82 @@ async function seedDemo({ disconnect = true, referenceNow = null } = {}) {
     }
   ]);
 
+  // 8. Seed 14 Curated Diagnostic Services + Synthetic Facility-Service Availability (Demo Only)
+  await Service.insertMany(
+    CURATED_DIAGNOSTIC_SERVICES.map((s) => ({
+      ...s,
+      createdAt: hoursAgo(48),
+      updatedAt: hoursAgo(2)
+    }))
+  );
+
+  const syntheticFacServices = [
+    // F2 Sanjeevini PHC (Free govt diagnostics; mix of AVAILABLE and TEMPORARILY_UNAVAILABLE)
+    { id: 'fs-demo-f2-cbc', facility_id: 'F2', service_id: 'srv-cbc', availability_status: 'AVAILABLE', available: true, price: 0, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f2', notes: 'Synthetic demo PHC lab schedule' },
+    { id: 'fs-demo-f2-sugar', facility_id: 'F2', service_id: 'srv-blood-sugar', availability_status: 'AVAILABLE', available: true, price: 0, turnaround_time: '30 mins (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-f2', notes: 'Synthetic demo NCD corner' },
+    { id: 'fs-demo-f2-urine', facility_id: 'F2', service_id: 'srv-urine-routine', availability_status: 'AVAILABLE', available: true, price: 0, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(5), verification_status: 'verified', verified_by: 'usr-demo-f2', notes: 'Synthetic demo PHC entry' },
+    { id: 'fs-demo-f2-ecg', facility_id: 'F2', service_id: 'srv-ecg', availability_status: 'TEMPORARILY_UNAVAILABLE', available: false, price: 0, turnaround_time: null, appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f2', notes: 'Demo paper roll restock in progress' },
+
+    // F3 Nirmaya 24x7 (Private clinic: Blood tests + Cardiac + Ultrasound; includes home collection + STALE + UNVERIFIED)
+    { id: 'fs-demo-f3-cbc', facility_id: 'F3', service_id: 'srv-cbc', availability_status: 'AVAILABLE', available: true, price: 350, turnaround_time: '4–6 hours (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'Synthetic demo price' },
+    { id: 'fs-demo-f3-sugar', facility_id: 'F3', service_id: 'srv-blood-sugar', availability_status: 'AVAILABLE', available: true, price: 120, turnaround_time: '2 hours (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'Synthetic demo price' },
+    { id: 'fs-demo-f3-hba1c', facility_id: 'F3', service_id: 'srv-hba1c', availability_status: 'AVAILABLE', available: true, price: 480, turnaround_time: 'Same evening (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'Synthetic demo price' },
+    { id: 'fs-demo-f3-lipid', facility_id: 'F3', service_id: 'srv-lipid-profile', availability_status: 'AVAILABLE', available: true, price: 650, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(60), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'Deliberate STALE demo record (>48h)' },
+    { id: 'fs-demo-f3-tsh', facility_id: 'F3', service_id: 'srv-thyroid-tsh', availability_status: 'AVAILABLE', available: true, price: null, turnaround_time: 'Next day (demo)', appointment_required: false, home_collection_available: true, last_verified_at: null, verification_status: 'unverified', notes: 'Deliberate UNVERIFIED & unpriced demo record' },
+    { id: 'fs-demo-f3-lft', facility_id: 'F3', service_id: 'srv-lft', availability_status: 'AVAILABLE', available: true, price: 600, turnaround_time: 'Same evening (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'Synthetic demo price' },
+    { id: 'fs-demo-f3-kft', facility_id: 'F3', service_id: 'srv-kft', availability_status: 'AVAILABLE', available: true, price: 620, turnaround_time: 'Same evening (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'Synthetic demo price' },
+    { id: 'fs-demo-f3-echo', facility_id: 'F3', service_id: 'srv-2d-echo', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 1800, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'Cardiologist slot required (demo)' },
+    { id: 'fs-demo-f3-mri', facility_id: 'F3', service_id: 'srv-mri-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 5200, turnaround_time: '24 hours (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f3', notes: 'MRI safety check required (demo)' },
+
+    // F4 City General Hospital (Full Hospital Diagnostics: Blood, Organ, Urine, Cardiac, X-Ray, USG, CT, MRI)
+    { id: 'fs-demo-f4-cbc', facility_id: 'F4', service_id: 'srv-cbc', availability_status: 'AVAILABLE', available: true, price: 150, turnaround_time: '2–4 hours (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Synthetic demo hospital rate' },
+    { id: 'fs-demo-f4-hba1c', facility_id: 'F4', service_id: 'srv-hba1c', availability_status: 'AVAILABLE', available: true, price: 280, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Synthetic demo hospital rate' },
+    { id: 'fs-demo-f4-lipid', facility_id: 'F4', service_id: 'srv-lipid-profile', availability_status: 'AVAILABLE', available: true, price: 320, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Synthetic demo hospital rate' },
+    { id: 'fs-demo-f4-tsh', facility_id: 'F4', service_id: 'srv-thyroid-tsh', availability_status: 'LIMITED_AVAILABILITY', available: true, price: 250, turnaround_time: '24 hours (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(6), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Limited morning slots (demo)' },
+    { id: 'fs-demo-f4-lft', facility_id: 'F4', service_id: 'srv-lft', availability_status: 'AVAILABLE', available: true, price: 350, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Synthetic demo hospital rate' },
+    { id: 'fs-demo-f4-kft', facility_id: 'F4', service_id: 'srv-kft', availability_status: 'AVAILABLE', available: true, price: 350, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Synthetic demo hospital rate' },
+    { id: 'fs-demo-f4-urine', facility_id: 'F4', service_id: 'srv-urine-routine', availability_status: 'AVAILABLE', available: true, price: 80, turnaround_time: '2 hours (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Synthetic demo hospital rate' },
+    { id: 'fs-demo-f4-ecg', facility_id: 'F4', service_id: 'srv-ecg', availability_status: 'AVAILABLE', available: true, price: 150, turnaround_time: 'Immediate tracing (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(1), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: '24x7 Hospital ECG desk (demo)' },
+    { id: 'fs-demo-f4-echo', facility_id: 'F4', service_id: 'srv-2d-echo', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 1100, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Cardiology wing appointment (demo)' },
+    { id: 'fs-demo-f4-xray', facility_id: 'F4', service_id: 'srv-xray', availability_status: 'AVAILABLE', available: true, price: 250, turnaround_time: '1 hour film + report (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Digital X-Ray unit (demo)' },
+    { id: 'fs-demo-f4-usg', facility_id: 'F4', service_id: 'srv-ultrasound', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 750, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Prescription & ID required (demo)' },
+    { id: 'fs-demo-f4-ct', facility_id: 'F4', service_id: 'srv-ct-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 2400, turnaround_time: 'Same day / 24h (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Recent KFT needed if contrast ordered (demo)' },
+    { id: 'fs-demo-f4-mri', facility_id: 'F4', service_id: 'srv-mri-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 3800, turnaround_time: '24 hours (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Metal screening mandatory (demo)' }
+  ];
+
+  await FacilityService.insertMany(
+    syntheticFacServices.map((row) => ({
+      ...row,
+      last_updated: row.last_verified_at || hoursAgo(2),
+      created_at: hoursAgo(48),
+      updated_at: hoursAgo(2)
+    }))
+  );
+
+  await DiagnosticAppointment.create({
+    id: 'dapp-demo-1',
+    reference_number: 'DA-DEMO01',
+    access_secret_hash: hashAccessSecret(deterministicSecret('dapp-demo-1')),
+    patient_name: 'Demo Patient',
+    patient_contact: '+91-9000000001',
+    service_id: 'srv-mri-scan',
+    facility_id: 'F4',
+    preferred_date: new Date(baseTs.getTime() + 86400000).toISOString().slice(0, 10),
+    preferred_time: '10:00 AM',
+    message: 'Synthetic demo appointment request',
+    status: 'REQUESTED',
+    status_history: [{ status: 'REQUESTED', at: hoursAgo(1), by: 'patient', reason: 'Demo seed' }],
+    created_at: hoursAgo(1),
+    updated_at: hoursAgo(1)
+  });
+
   const summary = {
     database: DEMO_URI,
     facilities: facilities.length,
     medicines: medDocs.length,
     inventories: invRows.length,
+    services: CURATED_DIAGNOSTIC_SERVICES.length,
+    facilityServices: syntheticFacServices.length,
     reservations: seededReservations.length,
     feedback: feedbackRows.length,
     reports: 1,

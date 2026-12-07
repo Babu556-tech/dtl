@@ -7,8 +7,25 @@ if (!process.env.JWT_SECRET) {
   dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 }
 
+const IS_SERVERLESS = process.env.VERCEL === '1' || process.env.SERVERLESS === 'true';
+
 if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
-  throw new Error('[FATAL] JWT_SECRET environment variable is required. Refusing to start without JWT_SECRET.');
+  if (IS_SERVERLESS) {
+    console.error('[CONFIG WARNING] JWT_SECRET environment variable is missing; authenticated endpoints will return 503 until configured.');
+  } else {
+    throw new Error('[FATAL] JWT_SECRET environment variable is required. Refusing to start without JWT_SECRET.');
+  }
+}
+
+function getJwtSecret() {
+  const secret = (process.env.JWT_SECRET || '').trim();
+  if (!secret) {
+    const err = new Error('Server authentication configuration is incomplete');
+    err.code = 'AUTH_CONFIG_ERROR';
+    err.status = 503;
+    throw err;
+  }
+  return secret;
 }
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/medicine_platform';
@@ -18,15 +35,14 @@ const IS_DEMO_MODE =
   MONGODB_URI.endsWith('/medicine_platform_demo') ||
   MONGODB_DB === 'medicine_platform_demo';
 
-const IS_SERVERLESS = process.env.VERCEL === '1' || process.env.SERVERLESS === 'true';
-
 module.exports = {
   PORT: process.env.PORT || 5000,
   MONGODB_URI,
   MONGODB_DB,
   IS_DEMO_MODE,
   IS_SERVERLESS,
-  JWT_SECRET: process.env.JWT_SECRET,
+  JWT_SECRET: (process.env.JWT_SECRET || '').trim(),
+  getJwtSecret,
   CRON_SECRET: process.env.CRON_SECRET || '',
   DEMO_PASSWORD: process.env.DEMO_PASSWORD || 'Swasthya@Demo26',
   VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || '',
@@ -37,7 +53,7 @@ module.exports = {
   SESSION_COOKIE_NAME: 'swasthya_session',
 
   // Feature & reservation flags
-  ENABLE_DIAGNOSTICS: process.env.ENABLE_DIAGNOSTICS === 'true',
+  ENABLE_DIAGNOSTICS: process.env.ENABLE_DIAGNOSTICS !== 'false',
   AUTO_CONFIRM_FRESH: process.env.AUTO_CONFIRM_FRESH !== 'false', // default true
 
   // Freshness thresholds in milliseconds (<24h Fresh, 24-48h Aging, >48h Stale)
