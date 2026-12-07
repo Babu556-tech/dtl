@@ -1,27 +1,44 @@
-const webpush = require('web-push');
 const { PushSubscription } = require('../db/mongo');
 const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = require('../config/constants');
 
-let vapidConfigured = false;
-if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
-  try {
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-    vapidConfigured = true;
-  } catch (err) {
-    console.warn('[PUSH] Invalid VAPID config, Web Push disabled:', err.message);
+let webPushPromise = null;
+let vapidFailed = false;
+
+async function getWebPush() {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY || vapidFailed) {
+    return null;
   }
+  if (!webPushPromise) {
+    webPushPromise = import('web-push')
+      .then((mod) => {
+        const wp = mod.default || mod;
+        wp.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+        return wp;
+      })
+      .catch((err) => {
+        vapidFailed = true;
+        console.warn('[PUSH] Web Push init disabled:', err?.message || err);
+        return null;
+      });
+  }
+  return webPushPromise;
 }
 
 function isPushConfigured() {
-  return vapidConfigured;
+  return Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && !vapidFailed);
 }
 
 function getVapidPublicKey() {
-  return vapidConfigured ? VAPID_PUBLIC_KEY : null;
+  return isPushConfigured() ? VAPID_PUBLIC_KEY : null;
 }
 
 async function sendReservationPush(reservationId, payload) {
-  if (!vapidConfigured || !reservationId) {
+  if (!isPushConfigured() || !reservationId) {
+    return { sent: 0, skipped: true };
+  }
+
+  const webpush = await getWebPush();
+  if (!webpush) {
     return { sent: 0, skipped: true };
   }
 
@@ -38,7 +55,6 @@ async function sendReservationPush(reservationId, payload) {
       );
       sent++;
     } catch (err) {
-      // Remove gone/unsubscribed endpoints automatically
       if (err?.statusCode === 404 || err?.statusCode === 410) {
         await PushSubscription.deleteOne({ endpoint: sub.endpoint }).catch(() => {});
       }
@@ -52,4 +68,3 @@ module.exports = {
   getVapidPublicKey,
   sendReservationPush
 };
-
