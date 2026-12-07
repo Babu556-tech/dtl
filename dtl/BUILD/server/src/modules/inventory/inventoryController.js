@@ -334,16 +334,78 @@ const inventoryController = {
         });
       }
 
-      if (Array.isArray(items)) {
+      if (Array.isArray(items) && items.length > 0) {
+        let processed = 0;
         for (const item of items) {
+          if (!item.medicine_id) continue;
+          const existing = await Inventory.findOne({ facility_id: facilityId, medicine_id: item.medicine_id });
+          if (!existing) continue;
+
+          const oldStatus = existing.status;
+          let nextQty = existing.quantity;
+          if (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') {
+            const parsed = Number(item.quantity);
+            if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+              return res.status(400).json({
+                error: { code: 'INVALID_INPUT', message: `Invalid quantity for medicine ${item.medicine_id}` }
+              });
+            }
+            nextQty = parsed;
+          }
+
+          let nextPrice = existing.unit_price;
+          if (item.unit_price !== undefined && item.unit_price !== null && item.unit_price !== '') {
+            const parsedP = Number(item.unit_price);
+            if (!Number.isFinite(parsedP) || parsedP < 0) {
+              return res.status(400).json({
+                error: { code: 'INVALID_INPUT', message: `Invalid unit_price for medicine ${item.medicine_id}` }
+              });
+            }
+            nextPrice = parsedP;
+          }
+
+          const explicitStatus = item.status && ['in_stock', 'low', 'out_of_stock'].includes(item.status)
+            ? item.status
+            : (nextQty === 0 ? 'out_of_stock' : (nextQty !== null && nextQty < 20 ? 'low' : 'in_stock'));
+
+          const method = item.action === 'verify_unchanged' ? 'bulk_unchanged' : 'manual';
+
           await Inventory.updateOne(
             { facility_id: facilityId, medicine_id: item.medicine_id },
-            { $set: { status: item.status, quantity: item.quantity, last_updated: now, updated_by: userId } },
-            { upsert: true }
+            {
+              $set: {
+                status: explicitStatus,
+                quantity: nextQty,
+                unit_price: nextPrice,
+                last_updated: now,
+                last_verified_at: now,
+                verification_method: method,
+                verified_by: userId,
+                updated_by: userId
+              },
+              $inc: { version: 1 }
+            }
           );
+
+          await InventoryHistory.create({
+            inventory_id: existing.id,
+            facility_id: facilityId,
+            medicine_id: item.medicine_id,
+            old_status: oldStatus,
+            new_status: explicitStatus,
+            changed_by: userId,
+            source: 'dashboard',
+            changed_at: now
+          });
+          processed++;
         }
 
-        return res.json({ success: true, message: `Updated ${items.length} items` });
+        return res.json({
+          success: true,
+          message: `Verified and updated ${processed} stock record(s)`,
+          count: processed,
+          last_verified_at: now.toISOString()
+        });
       }
 
       return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'No valid bulk update parameters provided' } });
@@ -372,6 +434,10 @@ const inventoryController = {
 
       rows.forEach((row, index) => {
         const rowNum = index + 1;
+        if (row.facility_id && String(row.facility_id).trim() !== facilityId) {
+          validationErrors.push({ row: rowNum, message: `Cross-facility row denied (${row.facility_id} != ${facilityId})` });
+          return;
+        }
         const brandName = String(row.brand_name || row.medicine_name || '').trim();
         if (!brandName || brandName.length < 2) {
           validationErrors.push({ row: rowNum, message: 'Medicine name is required (min 2 chars)' });
