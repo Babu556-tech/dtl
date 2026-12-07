@@ -56,6 +56,18 @@ export default function HomePage({
   const [voiceHeard, setVoiceHeard] = useState('');
   const [listening, setListening] = useState(false);
 
+  useEffect(() => {
+    if (locationError) {
+      setShowAreaEditor(true);
+    }
+  }, [locationError]);
+
+  useEffect(() => {
+    if (!location.isDefault && !locationError) {
+      setShowAreaEditor(false);
+    }
+  }, [location.isDefault, locationError]);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [payload, setPayload] = useState<any>(null);
@@ -346,11 +358,34 @@ export default function HomePage({
 
         {/* Compact Optional Location Bar */}
         <div style={{ marginTop: '12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#475569' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#475569', flexWrap: 'wrap' }}>
             <MapPin size={15} color="#0f766e" aria-hidden="true" />
             <span>
               {t.area_optional_label || 'Area'}: <strong style={{ color: '#0f172a' }}>{location.label}</strong>
             </span>
+            {!location.isDefault && (
+              <span className="pill pill-green" style={{ fontSize: '11px', padding: '2px 8px' }}>
+                {location.pincode ? `PIN ${location.pincode}` : 'GPS active'}
+              </span>
+            )}
+            {!location.isDefault && (
+              <button
+                type="button"
+                onClick={() => { setPinInput(''); onApplyPincode(''); }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#0f766e',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                  padding: '2px 4px'
+                }}
+              >
+                Reset
+              </button>
+            )}
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button

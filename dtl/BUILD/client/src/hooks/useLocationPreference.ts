@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { BENGALURU_AREAS } from '../lib/pincodes';
 import { apiClient } from '../services/api';
 
@@ -75,7 +75,7 @@ export function useLocationPreference() {
     }
   };
 
-  const detectGps = () => {
+  const detectGps = useCallback(() => {
     if (!navigator.geolocation) {
       setLocationError('GPS is unavailable in this browser. Please enter a 6-digit PIN code.');
       return;
@@ -87,19 +87,54 @@ export function useLocationPreference() {
         persist({
           lat: Number(pos.coords.latitude.toFixed(4)),
           lng: Number(pos.coords.longitude.toFixed(4)),
-          label: 'Current GPS location',
+          label: 'Current location',
           pincode: '',
           isDefault: false
         });
+        setLocationError('');
         setLocating(false);
       },
-      () => {
+      async (err) => {
         setLocating(false);
-        setLocationError('Location permission denied. Enter a PIN code or browse all verified pharmacies.');
+        if (err?.code === 1) {
+          try {
+            const perm = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
+            if (perm?.state === 'granted') {
+              setLocationError('Browser location is enabled, but Windows Location Services returned no coordinates. Select an area or enter your PIN code.');
+              return;
+            }
+          } catch {}
+          setLocationError('Location permission blocked in browser. Allow location or enter a PIN code below.');
+          return;
+        }
+        setLocationError('Device coordinates are unavailable on this network. Select an area or enter a PIN code below.');
       },
-      { timeout: 6000 }
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
     );
-  };
+  }, []);
+
+  // If browser location permission is switched to "granted" while on the page, auto-retry once
+  useEffect(() => {
+    if (!locationError || !navigator.permissions?.query) return;
+    let cancelled = false;
+    let statusObj: PermissionStatus | null = null;
+    const onPermChange = () => {
+      if (!cancelled && statusObj?.state === 'granted') {
+        detectGps();
+      }
+    };
+    navigator.permissions.query({ name: 'geolocation' as PermissionName })
+      .then((perm) => {
+        if (cancelled) return;
+        statusObj = perm;
+        perm.addEventListener('change', onPermChange);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      statusObj?.removeEventListener('change', onPermChange);
+    };
+  }, [locationError, detectGps]);
 
   return { location, locating, locationError, applyPincodeOrArea, detectGps };
 }

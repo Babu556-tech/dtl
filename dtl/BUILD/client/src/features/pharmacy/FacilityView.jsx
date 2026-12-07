@@ -46,13 +46,11 @@ function buildOpeningHours(is24x7, openTime, closeTime) {
 }
 
 export default function FacilityView({ t, user, demoMode = false, onUserLogin, onLogout }) {
-  const [authTab, setAuthTab] = useState('login'); // 'login' | 'register' | 'join'
+  const [authTab, setAuthTab] = useState('login'); // 'login' | 'register'
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState(null);
-  const [joinNotice, setJoinNotice] = useState('');
-  const [joinFacilityId, setJoinFacilityId] = useState('F1');
 
   // Registration Form
   const [regName, setRegName] = useState('');
@@ -226,32 +224,6 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
         setActiveFacility(res.facilities[0]);
         await refreshAllData(res.facilities[0].id);
       }
-    } catch (err) {
-      setAuthError(getTranslatedErrorMessage(err, t));
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  const handleRequestJoin = async (e) => {
-    e.preventDefault();
-    if (!regUsername.trim() || !regPassword || !joinFacilityId.trim()) {
-      setAuthError('Enter facility ID, username/email, and password.');
-      return;
-    }
-    setAuthLoading(true);
-    setAuthError(null);
-    setJoinNotice('');
-    try {
-      const res = await apiClient.register({
-        username: regUsername.trim().toLowerCase(),
-        email: regEmail.trim().toLowerCase() || undefined,
-        password: regPassword,
-        name: regName.trim() || regUsername.trim(),
-        role: 'staff',
-        facilityId: joinFacilityId.trim()
-      });
-      setJoinNotice(res.message || 'Join request submitted for administrator approval.');
     } catch (err) {
       setAuthError(getTranslatedErrorMessage(err, t));
     } finally {
@@ -471,15 +443,12 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
             <p style={{ fontSize: '13px', color: '#475569', marginTop: '4px' }}>
               Verify shelf stock freshness, review CSV imports, and fulfill pickup reservations.
             </p>
-            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '10px', padding: '4px', marginTop: '14px', gap: '4px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '10px', padding: '4px', marginTop: '14px', gap: '4px' }}>
               <button type="button" onClick={() => { setAuthTab('login'); setAuthError(null); }} style={{ flex: 1, minHeight: '38px', padding: '6px 8px', borderRadius: '8px', border: 'none', background: authTab === 'login' ? '#fff' : 'transparent', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
                 {t?.fac_tab_signin || 'Sign In'}
               </button>
-              <button type="button" onClick={() => { setAuthTab('join'); setAuthError(null); }} style={{ flex: 1, minHeight: '38px', padding: '6px 8px', borderRadius: '8px', border: 'none', background: authTab === 'join' ? '#fff' : 'transparent', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
-                Request to Join
-              </button>
               <button type="button" onClick={() => { setAuthTab('register'); setAuthError(null); }} style={{ flex: 1, minHeight: '38px', padding: '6px 8px', borderRadius: '8px', border: 'none', background: authTab === 'register' ? '#fff' : 'transparent', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
-                {t?.fac_tab_register || 'New Pharmacy'}
+                {t?.fac_tab_register || 'Register'}
               </button>
             </div>
           </div>
@@ -488,12 +457,6 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
             {authError && (
               <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 12px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', fontWeight: 600 }}>
                 {authError}
-              </div>
-            )}
-
-            {joinNotice && (
-              <div role="status" style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', padding: '10px 12px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', fontWeight: 700 }}>
-                {joinNotice}
               </div>
             )}
 
@@ -556,24 +519,6 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
                   </div>
                 )}
               </>
-            )}
-
-            {authTab === 'join' && (
-              <form onSubmit={handleRequestJoin} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <p style={{ fontSize: '12px', color: '#475569' }}>
-                  Request access to an existing pharmacy. An administrator must approve your account before you can edit stock.
-                </p>
-                <input type="text" required placeholder="Existing Facility ID (e.g. F1, F2, F3, F4)" value={joinFacilityId} onChange={(e) => setJoinFacilityId(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
-                <input type="text" required placeholder="Your Full Name" value={regName} onChange={(e) => setRegName(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
-                <input type="email" placeholder="Work Email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <input type="text" required placeholder="Username (min 3)" value={regUsername} onChange={(e) => setRegUsername(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
-                  <input type="password" required placeholder="Password (min 6)" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
-                </div>
-                <button type="submit" disabled={authLoading} className="btn-primary" style={{ width: '100%' }}>
-                  {authLoading ? 'Submitting...' : 'Submit Join Request'}
-                </button>
-              </form>
             )}
 
             {authTab === 'register' && (
