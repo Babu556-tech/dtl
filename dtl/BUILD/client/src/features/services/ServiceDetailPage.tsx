@@ -187,98 +187,81 @@ export default function ServiceDetailPage({ t, lang, location }: ServiceDetailPa
         </p>
       )}
 
-      {/* General Patient Education (clearly separated from facility availability) */}
-      <section className="card-surface" style={{ padding: '20px', display: 'grid', gap: '16px' }}>
+      {/* Compact Patient Summary (concise overview + quick prep; deeper info expandable) */}
+      <section className="card-surface" style={{ padding: '18px', display: 'grid', gap: '12px' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span className="pill pill-teal">{service.category}</span>
-            <span className="pill pill-slate">General Patient Information</span>
-          </div>
-          <h1 style={{ fontSize: 'clamp(22px, 4vw, 28px)', fontWeight: 800, color: '#0f172a', marginTop: '8px' }}>
+          <span className="pill pill-teal">{service.category}</span>
+          <h1 style={{ fontSize: 'clamp(20px, 4vw, 26px)', fontWeight: 800, color: '#0f172a', marginTop: '6px' }}>
             {service.name}
           </h1>
-          <p style={{ fontSize: '15px', color: '#334155', lineHeight: 1.55, marginTop: '6px' }}>
-            {service.fullDescription}
+          <p style={{ fontSize: '14px', color: '#334155', lineHeight: 1.5, marginTop: '4px' }}>
+            {service.shortDescription}
           </p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
-          <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-            <h2 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>What does it measure?</h2>
-            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: '#334155', display: 'grid', gap: '4px' }}>
-              {(service.whatItMeasures || []).map((item: string, i: number) => (
-                <li key={i}>{item}</li>
-              ))}
-            </ul>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '8px', fontSize: '13px', color: '#334155' }}>
+          <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0fdfa', border: '1px solid #ccfbf1' }}>
+            <strong style={{ color: '#0f766e', display: 'block', fontSize: '12px' }}>Sample / Procedure</strong>
+            <span>{service.sampleOrProcedure}</span>
           </div>
-
-          <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-            <h2 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>Why is this test performed?</h2>
-            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: '#334155', display: 'grid', gap: '4px' }}>
-              {(service.commonUses || []).map((item: string, i: number) => (
-                <li key={i}>{item}</li>
-              ))}
-            </ul>
+          <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a' }}>
+            <strong style={{ color: '#92400e', display: 'block', fontSize: '12px' }}>Fasting &amp; Prep</strong>
+            <span>{service.fastingRequirement || service.preparation}</span>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gap: '10px', fontSize: '13px', color: '#334155' }}>
-          <div style={{ padding: '12px', borderRadius: '10px', background: '#f0fdfa', border: '1px solid #ccfbf1' }}>
-            <strong style={{ color: '#0f766e', display: 'block', marginBottom: '3px' }}>Sample or Procedure</strong>
-            <span>{service.sampleOrProcedure} {service.howItWorks}</span>
-          </div>
-
-          <div style={{ padding: '12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a' }}>
-            <strong style={{ color: '#92400e', display: 'block', marginBottom: '3px' }}>Preparation &amp; Fasting Requirements</strong>
-            <span>{service.preparation}</span>
-            {service.fastingRequirement && (
-              <div style={{ marginTop: '6px', fontWeight: 700, color: '#78350f' }}>
-                Fasting: {service.fastingRequirement}
+        <details style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #e2e8f0', fontSize: '13px', color: '#334155' }}>
+          <summary style={{ fontWeight: 800, color: '#0f172a', cursor: 'pointer' }}>
+            More details (what it measures, uses, preparation &amp; sources)
+          </summary>
+          <div style={{ marginTop: '10px', display: 'grid', gap: '10px' }}>
+            <p style={{ margin: 0 }}>{service.fullDescription}</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+              <div>
+                <h2 style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '4px' }}>What does it measure?</h2>
+                <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '3px' }}>
+                  {(service.whatItMeasures || []).map((item: string, i: number) => <li key={i}>{item}</li>)}
+                </ul>
+              </div>
+              <div>
+                <h2 style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '4px' }}>Why is this test performed?</h2>
+                <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '3px' }}>
+                  {(service.commonUses || []).map((item: string, i: number) => <li key={i}>{item}</li>)}
+                </ul>
+              </div>
+            </div>
+            <div>
+              <strong>Preparation &amp; Procedure:</strong> {service.howItWorks} {service.preparation}
+            </div>
+            <div>
+              <strong>Duration &amp; Appointments:</strong> {service.procedureDuration || ''} {service.appointmentInformation}
+            </div>
+            {service.importantNotes?.length > 0 && (
+              <div>
+                <strong>Confirm before visiting:</strong>
+                <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                  {service.importantNotes.map((note: string, idx: number) => <li key={idx}>{note}</li>)}
+                </ul>
+              </div>
+            )}
+            {service.educationalSources?.length > 0 && (
+              <div style={{ fontSize: '12px', color: '#475569' }}>
+                <strong>Sources:</strong>{' '}
+                {service.educationalSources.map((src: any, idx: number) => (
+                  <span key={idx}>
+                    {idx > 0 && ' · '}
+                    <a href={src.url} target="_blank" rel="noreferrer" style={{ color: '#0f766e', textDecoration: 'underline' }}>
+                      {src.organization} <ExternalLink size={11} style={{ display: 'inline' }} />
+                    </a>
+                  </span>
+                ))}
               </div>
             )}
           </div>
+        </details>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
-            <div style={{ padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-              <strong style={{ color: '#0f172a', display: 'block', marginBottom: '3px' }}>Duration &amp; Reporting</strong>
-              <span>{service.procedureDuration || 'Depends on facility.'} {service.reportingTimeInformation || ''}</span>
-            </div>
-            <div style={{ padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-              <strong style={{ color: '#0f172a', display: 'block', marginBottom: '3px' }}>Appointments</strong>
-              <span>{service.appointmentInformation}</span>
-            </div>
-          </div>
-
-          {service.importantNotes?.length > 0 && (
-            <details style={{ padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0' }} open>
-              <summary style={{ fontWeight: 800, color: '#0f172a', cursor: 'pointer' }}>
-                Important things to confirm before visiting
-              </summary>
-              <ul style={{ margin: '8px 0 0', paddingLeft: '18px', display: 'grid', gap: '4px' }}>
-                {service.importantNotes.map((note: string, idx: number) => (
-                  <li key={idx}>{note}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-
-          {service.educationalSources?.length > 0 && (
-            <div style={{ fontSize: '12px', color: '#475569' }}>
-              <strong>Sources:</strong>{' '}
-              {service.educationalSources.map((src: any, idx: number) => (
-                <span key={idx}>
-                  {idx > 0 && ' · '}
-                  <a href={src.url} target="_blank" rel="noreferrer" style={{ color: '#0f766e', textDecoration: 'underline' }}>
-                    {src.organization} <ExternalLink size={11} style={{ display: 'inline' }} />
-                  </a>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div role="note" style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '10px 12px', borderRadius: '10px', background: '#f1f5f9', fontSize: '12px', color: '#334155', fontWeight: 600 }}>
-          <Info size={16} color="#475569" style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
+        <div role="note" style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '8px 10px', borderRadius: '8px', background: '#f1f5f9', fontSize: '12px', color: '#334155', fontWeight: 600 }}>
+          <Info size={15} color="#475569" style={{ flexShrink: 0, marginTop: '2px' }} aria-hidden="true" />
           <span>{t.services_disclaimer || disclaimer}</span>
         </div>
       </section>

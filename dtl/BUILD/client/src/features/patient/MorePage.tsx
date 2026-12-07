@@ -84,6 +84,13 @@ export default function MorePage({ lang, onChangeLang, t }: MorePageProps) {
           </span>
           <ArrowRight size={16} color="#475569" aria-hidden="true" />
         </Link>
+
+        <Link to="/hospital" className="card-surface" style={{ padding: '16px', textDecoration: 'none', color: '#0f172a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, fontSize: '15px' }}>
+            <Building2 size={18} color="#0284c7" aria-hidden="true" /> For hospitals &amp; diagnostics (Hospital Login)
+          </span>
+          <ArrowRight size={16} color="#475569" aria-hidden="true" />
+        </Link>
       </div>
     </div>
   );

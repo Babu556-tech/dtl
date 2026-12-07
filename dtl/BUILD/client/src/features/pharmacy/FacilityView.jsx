@@ -19,6 +19,13 @@ const DEMO_STAFF_ACCOUNTS = [
   { id: 'F4', label: 'F4 · City General Hospital', email: 'cgh.pharmacy@swasthya.demo' }
 ];
 
+const DEMO_HOSPITAL_ACCOUNTS = [
+  { id: 'H1', label: 'H1 · Victoria Hospital Diagnostics (6 services)', email: 'victoria.hosp@swasthya.demo' },
+  { id: 'H2', label: 'H2 · Bowring & Lady Curzon Hospital (6 services)', email: 'bowring.hosp@swasthya.demo' },
+  { id: 'H3', label: 'H3 · Jayadeva Cardiac Centre (5 services)', email: 'jayadeva.hosp@swasthya.demo' },
+  { id: 'H4', label: "H4 · St. Martha's Imaging Wing (6 services)", email: 'marthas.hosp@swasthya.demo' }
+];
+
 const DEFAULT_OPENING_HOURS = {
   timezone: 'Asia/Kolkata',
   is_24x7: false,
@@ -46,8 +53,9 @@ function buildOpeningHours(is24x7, openTime, closeTime) {
   };
 }
 
-export default function FacilityView({ t, user, demoMode = false, onUserLogin, onLogout }) {
+export default function FacilityView({ t, user, demoMode = false, initialPortalMode = 'pharmacy', onUserLogin, onLogout }) {
   const [authTab, setAuthTab] = useState('login'); // 'login' | 'register'
+  const [portalMode, setPortalMode] = useState(initialPortalMode); // 'pharmacy' | 'hospital'
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -160,8 +168,12 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
       const res = await apiClient.login(loginIdentifier.trim().toLowerCase(), loginPassword, 'staff');
       if (onUserLogin) onUserLogin(res.user);
       if (res.facilities && res.facilities.length > 0) {
-        setActiveFacility(res.facilities[0]);
-        await refreshAllData(res.facilities[0].id);
+        const fac = res.facilities[0];
+        setActiveFacility(fac);
+        if (fac.id?.startsWith('H') || fac.type === 'diagnostic_center') {
+          setActiveTab('diagnostics');
+        }
+        await refreshAllData(fac.id);
       }
     } catch (err) {
       setAuthError(getTranslatedErrorMessage(err, t));
@@ -217,8 +229,12 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
       });
       if (onUserLogin) onUserLogin(res.user);
       if (res.facilities && res.facilities.length > 0) {
-        setActiveFacility(res.facilities[0]);
-        await refreshAllData(res.facilities[0].id);
+        const fac = res.facilities[0];
+        setActiveFacility(fac);
+        if (fac.id?.startsWith('H') || fac.type === 'diagnostic_center') {
+          setActiveTab('diagnostics');
+        }
+        await refreshAllData(fac.id);
       }
     } catch (err) {
       setAuthError(getTranslatedErrorMessage(err, t));
@@ -496,11 +512,31 @@ export default function FacilityView({ t, user, demoMode = false, onUserLogin, o
 
                 {demoMode && (
                   <div data-testid="demo-staff-accounts-box" style={{ marginTop: '16px', padding: '12px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ display: 'flex', gap: '6px', marginBottom: '10px', background: '#e2e8f0', padding: '3px', borderRadius: '8px' }}>
+                      <button
+                        type="button"
+                        data-testid="portal-mode-pharmacy"
+                        onClick={() => setPortalMode('pharmacy')}
+                        style={{ flex: 1, minHeight: '34px', borderRadius: '6px', border: 'none', background: portalMode === 'pharmacy' ? '#ffffff' : 'transparent', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}
+                      >
+                        Pharmacy Login (F1–F4)
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="portal-mode-hospital"
+                        onClick={() => setPortalMode('hospital')}
+                        style={{ flex: 1, minHeight: '34px', borderRadius: '6px', border: 'none', background: portalMode === 'hospital' ? '#ffffff' : 'transparent', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}
+                      >
+                        Hospital Login (H1–H4)
+                      </button>
+                    </div>
                     <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
-                      Demo Staff Accounts (F1–F4 · password from DEMO_PASSWORD)
+                      {portalMode === 'hospital'
+                        ? 'Demo Hospitals (5–6 services each · password: Swasthya@Demo26)'
+                        : 'Demo Pharmacies (F1–F4 · password: Swasthya@Demo26)'}
                     </div>
                     <div style={{ display: 'grid', gap: '6px' }}>
-                      {DEMO_STAFF_ACCOUNTS.map(acc => (
+                      {(portalMode === 'hospital' ? DEMO_HOSPITAL_ACCOUNTS : DEMO_STAFF_ACCOUNTS).map(acc => (
                         <button
                           key={acc.id}
                           type="button"

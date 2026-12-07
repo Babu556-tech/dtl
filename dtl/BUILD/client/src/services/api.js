@@ -489,6 +489,13 @@ export const apiClient = {
     });
   },
 
+  async deleteStaffDiagnosticService(serviceId, facilityId) {
+    const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : '';
+    return this.request(`/staff/services/${encodeURIComponent(serviceId)}${qs}`, {
+      method: 'DELETE'
+    });
+  },
+
   async getStaffDiagnosticAppointments(facilityId) {
     const qs = facilityId ? `?facilityId=${encodeURIComponent(facilityId)}` : '';
     return this.request(`/staff/diagnostic-appointments${qs}`);

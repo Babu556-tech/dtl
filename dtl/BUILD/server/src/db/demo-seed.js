@@ -119,6 +119,74 @@ async function seedDemo({ disconnect = true, referenceNow = null } = {}) {
       reliability_score: 72,
       verified_at: hoursAgo(48),
       staff_members: [{ user_id: 'usr-demo-f4', staff_role: 'owner' }]
+    },
+    {
+      id: 'H1',
+      name: 'Victoria Hospital Diagnostics',
+      type: 'govt_hospital',
+      address: 'Fort Road, Kalasipalyam, Bengaluru 560002 (Demo Hospital)',
+      locality: 'Kalasipalyam, Bengaluru',
+      latitude: 12.9634,
+      longitude: 77.5736,
+      location: { type: 'Point', coordinates: [77.5736, 12.9634] },
+      phone: '+91-80-0000-0201',
+      opening_hours: makeHours(true),
+      hours: { mon_sun: '24x7 Hospital Diagnostics' },
+      status: 'verified',
+      reliability_score: 86,
+      verified_at: hoursAgo(24),
+      staff_members: [{ user_id: 'usr-demo-h1', staff_role: 'owner' }]
+    },
+    {
+      id: 'H2',
+      name: 'Bowring & Lady Curzon Hospital',
+      type: 'govt_hospital',
+      address: 'Shivajinagar, Bengaluru 560001 (Demo Hospital)',
+      locality: 'Shivajinagar, Bengaluru',
+      latitude: 12.9822,
+      longitude: 77.6042,
+      location: { type: 'Point', coordinates: [77.6042, 12.9822] },
+      phone: '+91-80-0000-0202',
+      opening_hours: makeHours(true),
+      hours: { mon_sun: '24x7 Hospital Lab & Imaging' },
+      status: 'verified',
+      reliability_score: 82,
+      verified_at: hoursAgo(24),
+      staff_members: [{ user_id: 'usr-demo-h2', staff_role: 'owner' }]
+    },
+    {
+      id: 'H3',
+      name: 'Jayadeva Cardiac & Diagnostic Centre',
+      type: 'diagnostic_center',
+      address: 'Bannerghatta Road, Jayanagar 9th Block, Bengaluru 560069 (Demo Hospital)',
+      locality: 'Jayanagar, Bengaluru',
+      latitude: 12.9177,
+      longitude: 77.5999,
+      location: { type: 'Point', coordinates: [77.5999, 12.9177] },
+      phone: '+91-80-0000-0203',
+      opening_hours: makeHours(false, '07:00', '21:00', false),
+      hours: { mon_sat: '07:00 - 21:00', sun: '08:00 - 14:00' },
+      status: 'verified',
+      reliability_score: 94,
+      verified_at: hoursAgo(12),
+      staff_members: [{ user_id: 'usr-demo-h3', staff_role: 'owner' }]
+    },
+    {
+      id: 'H4',
+      name: "St. Martha's Imaging & Lab Wing",
+      type: 'diagnostic_center',
+      address: 'Nrupathunga Road, Sampangi Rama Nagar, Bengaluru 560001 (Demo Hospital)',
+      locality: 'Sampangi Rama Nagar, Bengaluru',
+      latitude: 12.9718,
+      longitude: 77.5861,
+      location: { type: 'Point', coordinates: [77.5861, 12.9718] },
+      phone: '+91-80-0000-0204',
+      opening_hours: makeHours(true),
+      hours: { mon_sun: '24x7 Diagnostics & Radiology' },
+      status: 'verified',
+      reliability_score: 90,
+      verified_at: hoursAgo(18),
+      staff_members: [{ user_id: 'usr-demo-h4', staff_role: 'owner' }]
     }
   ];
   await Facility.insertMany(facilities);
@@ -176,6 +244,50 @@ async function seedDemo({ disconnect = true, referenceNow = null } = {}) {
       password_hash: hashDeterministicPassword(demoPassword, 'admin@swasthya.demo'),
       name: 'Health Directorate Admin',
       role: 'admin',
+      status: 'active',
+      language: 'en',
+      created_at: hoursAgo(120)
+    },
+    {
+      id: 'usr-demo-h1',
+      username: 'victoria.hosp',
+      email: 'victoria.hosp@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'victoria.hosp@swasthya.demo'),
+      name: 'Victoria Hospital Lab Lead',
+      role: 'staff',
+      status: 'active',
+      language: 'kn',
+      created_at: hoursAgo(120)
+    },
+    {
+      id: 'usr-demo-h2',
+      username: 'bowring.hosp',
+      email: 'bowring.hosp@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'bowring.hosp@swasthya.demo'),
+      name: 'Bowring Hospital Diagnostics',
+      role: 'staff',
+      status: 'active',
+      language: 'en',
+      created_at: hoursAgo(120)
+    },
+    {
+      id: 'usr-demo-h3',
+      username: 'jayadeva.hosp',
+      email: 'jayadeva.hosp@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'jayadeva.hosp@swasthya.demo'),
+      name: 'Jayadeva Cardiac Desk',
+      role: 'staff',
+      status: 'active',
+      language: 'en',
+      created_at: hoursAgo(120)
+    },
+    {
+      id: 'usr-demo-h4',
+      username: 'marthas.hosp',
+      email: 'marthas.hosp@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'marthas.hosp@swasthya.demo'),
+      name: "St. Martha's Radiology Lead",
+      role: 'staff',
       status: 'active',
       language: 'en',
       created_at: hoursAgo(120)
@@ -511,7 +623,38 @@ async function seedDemo({ disconnect = true, referenceNow = null } = {}) {
     { id: 'fs-demo-f4-xray', facility_id: 'F4', service_id: 'srv-xray', availability_status: 'AVAILABLE', available: true, price: 250, turnaround_time: '1 hour film + report (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Digital X-Ray unit (demo)' },
     { id: 'fs-demo-f4-usg', facility_id: 'F4', service_id: 'srv-ultrasound', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 750, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Prescription & ID required (demo)' },
     { id: 'fs-demo-f4-ct', facility_id: 'F4', service_id: 'srv-ct-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 2400, turnaround_time: 'Same day / 24h (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Recent KFT needed if contrast ordered (demo)' },
-    { id: 'fs-demo-f4-mri', facility_id: 'F4', service_id: 'srv-mri-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 3800, turnaround_time: '24 hours (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Metal screening mandatory (demo)' }
+    { id: 'fs-demo-f4-mri', facility_id: 'F4', service_id: 'srv-mri-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 3800, turnaround_time: '24 hours (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-f4', notes: 'Metal screening mandatory (demo)' },
+
+    // H1 Victoria Hospital Diagnostics (6 services)
+    { id: 'fs-demo-h1-cbc', facility_id: 'H1', service_id: 'srv-cbc', availability_status: 'AVAILABLE', available: true, price: 0, turnaround_time: '2 hours (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h1', notes: 'Free govt hospital lab (demo)' },
+    { id: 'fs-demo-h1-sugar', facility_id: 'H1', service_id: 'srv-blood-sugar', availability_status: 'AVAILABLE', available: true, price: 0, turnaround_time: '1 hour (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h1', notes: 'Morning fasting window 8–11 AM (demo)' },
+    { id: 'fs-demo-h1-lft', facility_id: 'H1', service_id: 'srv-lft', availability_status: 'AVAILABLE', available: true, price: 120, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-h1', notes: 'Subsidised hospital rate (demo)' },
+    { id: 'fs-demo-h1-kft', facility_id: 'H1', service_id: 'srv-kft', availability_status: 'AVAILABLE', available: true, price: 120, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-h1', notes: 'Subsidised hospital rate (demo)' },
+    { id: 'fs-demo-h1-ecg', facility_id: 'H1', service_id: 'srv-ecg', availability_status: 'AVAILABLE', available: true, price: 50, turnaround_time: 'Immediate (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(1), verification_status: 'verified', verified_by: 'usr-demo-h1', notes: '24x7 casualty ECG wing (demo)' },
+    { id: 'fs-demo-h1-xray', facility_id: 'H1', service_id: 'srv-xray', availability_status: 'AVAILABLE', available: true, price: 100, turnaround_time: '45 mins (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h1', notes: 'Digital X-ray block (demo)' },
+
+    // H2 Bowring & Lady Curzon Hospital (6 services)
+    { id: 'fs-demo-h2-cbc', facility_id: 'H2', service_id: 'srv-cbc', availability_status: 'AVAILABLE', available: true, price: 80, turnaround_time: '3 hours (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h2', notes: 'Hospital central lab (demo)' },
+    { id: 'fs-demo-h2-hba1c', facility_id: 'H2', service_id: 'srv-hba1c', availability_status: 'AVAILABLE', available: true, price: 200, turnaround_time: 'Same evening (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-h2', notes: 'NCD lab desk (demo)' },
+    { id: 'fs-demo-h2-lipid', facility_id: 'H2', service_id: 'srv-lipid-profile', availability_status: 'AVAILABLE', available: true, price: 220, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-h2', notes: 'Fasting morning draw (demo)' },
+    { id: 'fs-demo-h2-urine', facility_id: 'H2', service_id: 'srv-urine-routine', availability_status: 'AVAILABLE', available: true, price: 50, turnaround_time: '2 hours (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h2', notes: 'Sterile container at desk (demo)' },
+    { id: 'fs-demo-h2-usg', facility_id: 'H2', service_id: 'srv-ultrasound', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 500, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-h2', notes: 'Prescription & ID required (demo)' },
+    { id: 'fs-demo-h2-ct', facility_id: 'H2', service_id: 'srv-ct-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 1800, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-h2', notes: 'Hospital PPP CT unit (demo)' },
+
+    // H3 Jayadeva Cardiac & Diagnostic Centre (5 services)
+    { id: 'fs-demo-h3-ecg', facility_id: 'H3', service_id: 'srv-ecg', availability_status: 'AVAILABLE', available: true, price: 150, turnaround_time: '15 mins (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(1), verification_status: 'verified', verified_by: 'usr-demo-h3', notes: 'Walk-in cardiac ECG (demo)' },
+    { id: 'fs-demo-h3-echo', facility_id: 'H3', service_id: 'srv-2d-echo', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 950, turnaround_time: '1 hour (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h3', notes: 'Cardiologist echo slot (demo)' },
+    { id: 'fs-demo-h3-lipid', facility_id: 'H3', service_id: 'srv-lipid-profile', availability_status: 'AVAILABLE', available: true, price: 380, turnaround_time: '4 hours (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h3', notes: 'Cardiac preventive lab (demo)' },
+    { id: 'fs-demo-h3-tsh', facility_id: 'H3', service_id: 'srv-thyroid-tsh', availability_status: 'AVAILABLE', available: true, price: 300, turnaround_time: 'Same day (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(3), verification_status: 'verified', verified_by: 'usr-demo-h3', notes: 'Hormone assay (demo)' },
+    { id: 'fs-demo-h3-ct', facility_id: 'H3', service_id: 'srv-ct-scan', availability_status: 'LIMITED_AVAILABILITY', available: true, price: 2900, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(4), verification_status: 'verified', verified_by: 'usr-demo-h3', notes: 'Limited afternoon slots (demo)' },
+
+    // H4 St. Martha's Imaging & Lab Wing (6 services)
+    { id: 'fs-demo-h4-mri', facility_id: 'H4', service_id: 'srv-mri-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 4200, turnaround_time: '24 hours (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h4', notes: '1.5T MRI suite (demo)' },
+    { id: 'fs-demo-h4-ct', facility_id: 'H4', service_id: 'srv-ct-scan', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 2600, turnaround_time: '6 hours (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h4', notes: '24x7 CT suite (demo)' },
+    { id: 'fs-demo-h4-xray', facility_id: 'H4', service_id: 'srv-xray', availability_status: 'AVAILABLE', available: true, price: 300, turnaround_time: '30 mins (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(1), verification_status: 'verified', verified_by: 'usr-demo-h4', notes: 'Digital radiography (demo)' },
+    { id: 'fs-demo-h4-usg', facility_id: 'H4', service_id: 'srv-ultrasound', availability_status: 'APPOINTMENT_REQUIRED', available: true, price: 850, turnaround_time: 'Same day (demo)', appointment_required: true, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h4', notes: 'Bring ID & prescription (demo)' },
+    { id: 'fs-demo-h4-cbc', facility_id: 'H4', service_id: 'srv-cbc', availability_status: 'AVAILABLE', available: true, price: 280, turnaround_time: '2 hours (demo)', appointment_required: false, home_collection_available: true, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h4', notes: '24x7 lab reception (demo)' },
+    { id: 'fs-demo-h4-kft', facility_id: 'H4', service_id: 'srv-kft', availability_status: 'AVAILABLE', available: true, price: 420, turnaround_time: '3 hours (demo)', appointment_required: false, home_collection_available: false, last_verified_at: hoursAgo(2), verification_status: 'verified', verified_by: 'usr-demo-h4', notes: 'Pre-contrast KFT available (demo)' }
   ];
 
   await FacilityService.insertMany(

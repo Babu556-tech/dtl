@@ -316,6 +316,15 @@ test('staff service management and admin catalog/moderation enforce strict RBAC 
   assert.equal(added.service.price, 220);
   assert.equal(added.service.availabilityStatus, 'AVAILABLE');
 
+  // Staff1 can remove its own service
+  const delRes = await fetch(`${baseUrl}/staff/services/srv-ecg`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${staff1Token}` }
+  });
+  assert.equal(delRes.status, 200);
+  const delBody = await delRes.json();
+  assert.equal(delBody.removedServiceId, 'srv-ecg');
+
   // Non-admin rejected from admin endpoints
   const staffAdminRes = await fetch(`${baseUrl}/admin/service-reports`, {
     headers: { Authorization: `Bearer ${staff1Token}` }

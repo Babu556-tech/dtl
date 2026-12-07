@@ -47,7 +47,7 @@ async function main() {
     Medicine.countDocuments({}),
     Inventory.countDocuments({})
   ]);
-  assert.equal(facCount, 4, `Expected 4 demo facilities, got ${facCount}`);
+  assert.equal(facCount, 8, `Expected 8 demo facilities (4 pharmacies + 4 hospitals), got ${facCount}`);
   assert.equal(medCount, 90, `Expected 90 demo medicines, got ${medCount}`);
   assert.ok(invCount >= 340 && invCount <= 360, `Expected ~350 demo inventory rows, got ${invCount}`);
   console.log(`✅ Demo DB verified (${process.env.MONGODB_URI}): ${facCount} facilities, ${medCount} medicines, ${invCount} inventories`);

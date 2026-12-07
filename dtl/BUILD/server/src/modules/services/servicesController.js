@@ -800,6 +800,34 @@ const servicesController = {
     }
   },
 
+  async deleteStaffService(req, res) {
+    try {
+      const resolved = await resolveStaffFacility(req.user, req.body?.facilityId || req.query.facilityId);
+      if (resolved?.errorStatus) {
+        return res.status(resolved.errorStatus).json({ error: { code: resolved.errorCode, message: resolved.errorMessage } });
+      }
+      const facility = resolved.facility;
+      const serviceId = String(req.params.id || '').trim();
+      const deleted = await FacilityService.findOneAndDelete({ facility_id: facility.id, service_id: serviceId }).lean();
+      if (!deleted) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Facility service record not found.' } });
+      }
+
+      await AuditLog.create({
+        id: `aud-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        actor_id: req.user.id,
+        action: 'STAFF_SERVICE_REMOVED',
+        target_id: deleted.id || `${facility.id}_${serviceId}`,
+        details: { facility_id: facility.id, service_id: serviceId }
+      }).catch(() => {});
+
+      return res.json({ success: true, removedServiceId: serviceId });
+    } catch (err) {
+      console.error('[STAFF SERVICES] deleteStaffService error:', err?.message || err);
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to remove diagnostic service.' } });
+    }
+  },
+
   async getStaffAppointments(req, res) {
     try {
       const resolved = await resolveStaffFacility(req.user, req.query.facilityId);

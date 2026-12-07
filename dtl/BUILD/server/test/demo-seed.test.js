@@ -48,8 +48,8 @@ test('seeded F1-F4 facilities, scenarios, freshness distributions & reserved inv
     Report.find({ status: 'open' }).lean()
   ]);
 
-  assert.equal(facs.length, 4);
-  assert.deepEqual(facs.map(f => f.id).sort(), ['F1', 'F2', 'F3', 'F4']);
+  assert.equal(facs.length, 8);
+  assert.deepEqual(facs.map(f => f.id).sort(), ['F1', 'F2', 'F3', 'F4', 'H1', 'H2', 'H3', 'H4']);
   assert.equal(meds.length, 90);
   assert.ok(invs.length >= 340 && invs.length <= 360, `Expected ~350 inventory rows, got ${invs.length}`);
 

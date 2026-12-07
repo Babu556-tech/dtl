@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Microscope, Check, Plus, RefreshCw, CalendarCheck2 } from 'lucide-react';
+import { Microscope, Check, Plus, RefreshCw, CalendarCheck2, Trash2 } from 'lucide-react';
 import { apiClient } from '../../services/api';
 
 const STATUS_OPTIONS = [
@@ -97,6 +97,16 @@ export default function StaffDiagnosticsTab({ facilityId, isVerified }) {
       await loadData();
     } catch (err) {
       setNotice({ ok: false, text: err?.message || 'Verification failed.' });
+    }
+  };
+
+  const handleRemove = async (row) => {
+    try {
+      await apiClient.deleteStaffDiagnosticService(row.serviceId, facilityId);
+      setNotice({ ok: true, text: `Removed ${row.serviceName} from facility services.` });
+      await loadData();
+    } catch (err) {
+      setNotice({ ok: false, text: err?.message || 'Could not remove service.' });
     }
   };
 
@@ -198,6 +208,16 @@ export default function StaffDiagnosticsTab({ facilityId, isVerified }) {
                     style={{ minHeight: '36px', padding: '4px 10px', fontSize: '12px' }}
                   >
                     <Check size={13} /> Verify now
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`remove-service-${srv.serviceId}`}
+                    onClick={() => handleRemove(srv)}
+                    className="btn-secondary"
+                    style={{ minHeight: '36px', padding: '4px 10px', fontSize: '12px', color: '#b91c1c' }}
+                    aria-label={`Remove ${srv.serviceName}`}
+                  >
+                    <Trash2 size={13} /> Remove
                   </button>
                 </div>
               </div>

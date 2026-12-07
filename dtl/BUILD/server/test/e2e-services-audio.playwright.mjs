@@ -96,8 +96,9 @@ async function main() {
     await p2.fill('#diagnostic-service-search', 'CBC');
     await p2.waitForTimeout(250);
     await p2.click('[data-testid="view-service-srv-cbc"]');
-    await p2.waitForSelector('text=What does it measure?');
     await p2.waitForSelector('text=Information provided here is for general understanding');
+    await p2.locator('details summary').first().click();
+    await p2.waitForSelector('text=What does it measure?');
 
     const axeCbc = await new AxeBuilder({ page: p2 }).analyze();
     assert.equal(axeCbc.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious').length, 0);
@@ -121,7 +122,22 @@ async function main() {
     await p2.getByRole('button', { name: 'Cancel request' }).click();
     await p2.waitForSelector('text=CANCELLED');
 
-    console.log('✅ E2E Diagnostic Services, Audio/Voice Search & Axe checks PASSED!');
+    // 3. Hospital Login (/hospital) -> Remove service -> Re-add service
+    await p2.setViewportSize({ width: 1280, height: 800 });
+    await p2.goto(`${origin}/hospital`, { waitUntil: 'networkidle' });
+    await p2.click('[data-testid="portal-mode-hospital"]');
+    await p2.getByRole('button', { name: /Victoria Hospital/i }).click();
+    await p2.fill('#staff-login-pass', process.env.DEMO_PASSWORD || 'Swasthya@Demo26');
+    await p2.click('button:has-text("Sign In to Facility Portal")');
+    await p2.waitForSelector('[data-testid="staff-diagnostics-panel"]');
+    await p2.waitForSelector('[data-testid="remove-service-srv-xray"]');
+    await p2.click('[data-testid="remove-service-srv-xray"]');
+    await p2.waitForSelector('text=Removed X-Ray from facility services');
+    await p2.selectOption('[data-testid="staff-diagnostics-panel"] form select >> nth=0', 'srv-xray');
+    await p2.getByRole('button', { name: 'Add Service' }).click();
+    await p2.waitForSelector('[data-testid="remove-service-srv-xray"]');
+
+    console.log('✅ E2E Diagnostic Services, Hospital Add/Remove, Audio/Voice Search & Axe checks PASSED!');
   } finally {
     await DiagnosticAppointment.deleteMany({ patient_name: 'Kavya' });
     await browser.close();

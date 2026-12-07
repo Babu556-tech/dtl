@@ -137,6 +137,21 @@ export default function App() {
           </Suspense>
         }
       />
+      <Route
+        path="/hospital/*"
+        element={
+          <Suspense fallback={<div style={{ padding: '48px', textAlign: 'center', color: '#475569' }}>Loading Hospital Portal...</div>}>
+            <FacilityView
+              t={t}
+              user={user}
+              demoMode={demoMode}
+              initialPortalMode="hospital"
+              onUserLogin={(loggedInUser: any) => setUser(loggedInUser)}
+              onLogout={handleLogout}
+            />
+          </Suspense>
+        }
+      />
       <Route path="/pharmacy" element={<Navigate to="/staff" replace />} />
 
       {/* Unlisted Administrator Portal (/admin) */}

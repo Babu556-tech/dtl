@@ -139,6 +139,7 @@ router.get('/staff/services', requireDiagnosticsEnabled, authenticate, requireRo
 router.post('/staff/services', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.upsertStaffService);
 router.patch('/staff/services/:id', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.updateStaffService);
 router.post('/staff/services/:id/verify', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.verifyStaffService);
+router.delete('/staff/services/:id', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.deleteStaffService);
 router.get('/staff/diagnostic-appointments', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.getStaffAppointments);
 router.patch('/staff/diagnostic-appointments/:id', requireDiagnosticsEnabled, authenticate, requireRole('staff', 'admin'), servicesController.updateStaffAppointment);
 
