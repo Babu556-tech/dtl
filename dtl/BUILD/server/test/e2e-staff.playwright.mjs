@@ -108,8 +108,7 @@ async function main() {
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
 
-    await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await page.click('button:has-text("Pharmacy & Hospital Portal")');
+    await page.goto(`${origin}/staff`, { waitUntil: 'domcontentloaded' });
     await page.fill('#staff-login-user', username);
     await page.fill('#staff-login-pass', password);
     await page.click('button:has-text("Sign In to Facility Portal")');
@@ -117,7 +116,8 @@ async function main() {
     await page.waitForSelector('[data-testid="staff-priority-cards"]');
     await page.screenshot({ path: path.join(screenshotsDir, 'phase4-staff-dashboard-desktop.png'), fullPage: false });
 
-    // 1. Update 10 records (5 edited, 5 "Verify unchanged") in one submit
+    // Switch to Stock tab & update 10 records (5 "Verify unchanged", 5 edited) with Review confirmation
+    await page.click('[data-testid="staff-tab-stock"]');
     for (let i = 0; i < 5; i++) {
       const row = page.locator(`[data-testid="workspace-row-${medIds[i]}"]`);
       await row.locator('button:has-text("Verify unchanged")').click();
@@ -127,6 +127,7 @@ async function main() {
       await row.locator(`input[aria-label^="Quantity for"]`).fill(String(60 + i));
     }
     await page.click('[data-testid="submit-workspace-btn"]');
+    await page.click('[data-testid="review-confirm-submit-btn"]');
     await page.waitForSelector('div[role="status"]:has-text("Verified and updated 10")');
 
     // Confirm all 10 rows now fresh in MongoDB
@@ -136,9 +137,10 @@ async function main() {
       assert.ok(Date.now() - new Date(d.last_verified_at).getTime() < 60000);
     }
 
-    // 2. Pickup Code Lookup & Dispense
+    // 2. Collect tab: Pickup Code Lookup & Dispense
+    await page.click('[data-testid="staff-tab-collect"]');
     await page.fill('input[aria-label="6-digit pickup code"]', pickupCode);
-    await page.click('button:has-text("Find Hold")');
+    await page.click('button:has-text("Find Reservation")');
     await page.waitForSelector('[data-testid="lookup-hold-preview"]');
     await page.click('[data-testid="lookup-hold-preview"] button:has-text("Collect & Dispense")');
     await page.waitForSelector('div[role="status"]:has-text("Medicine collected successfully")');
@@ -155,8 +157,10 @@ async function main() {
     await page.waitForSelector('h3:has-text("Spreadsheet Synchronized")');
     await page.click('button:has-text("Done")');
 
-    // Mobile screenshot
-    await page.setViewportSize({ width: 375, height: 812 });
+    // Mobile 360x800 screenshot + zero overflow
+    await page.setViewportSize({ width: 360, height: 800 });
+    const staffOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(staffOverflow, false, 'Staff portal should not horizontally overflow at 360px');
     await page.screenshot({ path: path.join(screenshotsDir, 'phase4-staff-dashboard-mobile.png'), fullPage: false });
 
     await ctx.close();

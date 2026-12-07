@@ -1,14 +1,22 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../../services/api';
 import { getTranslatedErrorMessage } from '../../lib/errorMessages';
 import ExcelUploadModal from './ExcelUploadModal';
 import {
   Building2, Search, Plus, Trash2, CheckCircle2, Clock,
   AlertTriangle, RefreshCw, MapPin, Phone, Ticket, Check, X,
-  FileSpreadsheet, Microscope, Save
+  FileSpreadsheet, Microscope, Save, LogOut, CalendarCheck2, PackageCheck
 } from 'lucide-react';
 
 const ENABLE_DIAGNOSTICS = import.meta.env.VITE_ENABLE_DIAGNOSTICS === 'true';
+
+const DEMO_STAFF_ACCOUNTS = [
+  { id: 'F1', label: 'F1 · Arogya Jan Aushadhi', email: 'kendra.jayanagar@swasthya.demo' },
+  { id: 'F2', label: 'F2 · Sanjeevini PHC', email: 'phc.hebbal@swasthya.demo' },
+  { id: 'F3', label: 'F3 · Nirmaya 24x7 Pharmacy', email: 'nirmaya.indiranagar@swasthya.demo' },
+  { id: 'F4', label: 'F4 · City General Hospital', email: 'cgh.pharmacy@swasthya.demo' }
+];
 
 const DEFAULT_OPENING_HOURS = {
   timezone: 'Asia/Kolkata',
@@ -37,16 +45,19 @@ function buildOpeningHours(is24x7, openTime, closeTime) {
   };
 }
 
-export default function FacilityView({ t, user, onUserLogin }) {
-  const [authTab, setAuthTab] = useState('login');
+export default function FacilityView({ t, user, demoMode = false, onUserLogin, onLogout }) {
+  const [authTab, setAuthTab] = useState('login'); // 'login' | 'register' | 'join'
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const [joinNotice, setJoinNotice] = useState('');
+  const [joinFacilityId, setJoinFacilityId] = useState('F1');
 
   // Registration Form
   const [regName, setRegName] = useState('');
   const [regUsername, setRegUsername] = useState('');
+  const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [facilityName, setFacilityName] = useState('');
   const [facilityType, setFacilityType] = useState('private_pharmacy');
@@ -66,12 +77,12 @@ export default function FacilityView({ t, user, onUserLogin }) {
   const [diagnosticServices, setDiagnosticServices] = useState([]);
   const [reservations, setReservations] = useState([]);
   const [searchFilter, setSearchFilter] = useState('');
-  const [activeTab, setActiveTab] = useState('workspace'); // 'workspace' | 'holds' | 'hours' | 'diagnostics'
+  const [activeTab, setActiveTab] = useState('today'); // 'today' | 'stock' | 'collect' | 'hours' | 'diagnostics'
   const [statusBanner, setStatusBanner] = useState(null);
 
   // Stock Update Workspace staged edits & verify unchanged marks
-  // Map medicine_id -> { action: 'verify_unchanged' | 'update', quantity, unit_price, status }
   const [stagedChanges, setStagedChanges] = useState({});
+  const [showReviewModal, setShowReviewModal] = useState(false);
   const [submittingBatch, setSubmittingBatch] = useState(false);
 
   // Pickup Code Lookup & Desk
@@ -198,6 +209,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
       const openingHours = buildOpeningHours(regIs24x7, regOpenTime, regCloseTime);
       const res = await apiClient.register({
         username: regUsername.trim().toLowerCase(),
+        email: regEmail.trim().toLowerCase() || undefined,
         password: regPassword,
         name: regName.trim() || facilityName.trim(),
         role: 'staff',
@@ -214,6 +226,32 @@ export default function FacilityView({ t, user, onUserLogin }) {
         setActiveFacility(res.facilities[0]);
         await refreshAllData(res.facilities[0].id);
       }
+    } catch (err) {
+      setAuthError(getTranslatedErrorMessage(err, t));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleRequestJoin = async (e) => {
+    e.preventDefault();
+    if (!regUsername.trim() || !regPassword || !joinFacilityId.trim()) {
+      setAuthError('Enter facility ID, username/email, and password.');
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setJoinNotice('');
+    try {
+      const res = await apiClient.register({
+        username: regUsername.trim().toLowerCase(),
+        email: regEmail.trim().toLowerCase() || undefined,
+        password: regPassword,
+        name: regName.trim() || regUsername.trim(),
+        role: 'staff',
+        facilityId: joinFacilityId.trim()
+      });
+      setJoinNotice(res.message || 'Join request submitted for administrator approval.');
     } catch (err) {
       setAuthError(getTranslatedErrorMessage(err, t));
     } finally {
@@ -292,6 +330,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
     setStatusBanner(null);
     try {
       const res = await apiClient.bulkUpdate(activeFacility.id, { items: stagedList });
+      setShowReviewModal(false);
       setStatusBanner({ success: true, message: res.message || `Verified/updated ${stagedList.length} records.` });
       await refreshAllData(activeFacility.id);
     } catch (err) {
@@ -416,87 +455,149 @@ export default function FacilityView({ t, user, onUserLogin }) {
 
   if (!user || user.role !== 'staff') {
     return (
-      <div style={{ maxWidth: '560px', margin: '36px auto', padding: '0 16px' }}>
+      <div style={{ maxWidth: '580px', margin: '28px auto', padding: '0 14px' }}>
+        <div style={{ marginBottom: '12px' }}>
+          <Link to="/" style={{ fontSize: '13px', fontWeight: 700, color: '#0f766e', textDecoration: 'none' }}>
+            &larr; Back to Patient Search
+          </Link>
+        </div>
+
         <div style={{ background: '#ffffff', borderRadius: '16px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)', overflow: 'hidden' }}>
-          <div style={{ padding: '22px 24px 16px', borderBottom: '1px solid #f1f5f9', textAlign: 'center' }}>
-            <Building2 size={28} color="#0f766e" style={{ margin: '0 auto 8px' }} />
+          <div style={{ padding: '22px 20px 16px', borderBottom: '1px solid #f1f5f9', textAlign: 'center' }}>
+            <Building2 size={28} color="#0f766e" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
             <h1 style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>
               {t?.nav_facility_portal || 'Pharmacy Staff Portal'}
             </h1>
             <p style={{ fontSize: '13px', color: '#475569', marginTop: '4px' }}>
-              Manage live stock freshness, validate spreadsheet uploads, and dispense 6-digit holds.
+              Verify shelf stock freshness, review CSV imports, and fulfill pickup reservations.
             </p>
-            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '8px', padding: '3px', marginTop: '14px' }}>
-              <button type="button" onClick={() => { setAuthTab('login'); setAuthError(null); }} style={{ flex: 1, padding: '8px', borderRadius: '6px', border: 'none', background: authTab === 'login' ? '#fff' : 'transparent', fontWeight: 700, cursor: 'pointer' }}>
+            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '10px', padding: '4px', marginTop: '14px', gap: '4px', flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => { setAuthTab('login'); setAuthError(null); }} style={{ flex: 1, minHeight: '38px', padding: '6px 8px', borderRadius: '8px', border: 'none', background: authTab === 'login' ? '#fff' : 'transparent', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
                 {t?.fac_tab_signin || 'Sign In'}
               </button>
-              <button type="button" onClick={() => { setAuthTab('register'); setAuthError(null); }} style={{ flex: 1, padding: '8px', borderRadius: '6px', border: 'none', background: authTab === 'register' ? '#fff' : 'transparent', fontWeight: 700, cursor: 'pointer' }}>
-                {t?.fac_tab_register || 'Register Pharmacy'}
+              <button type="button" onClick={() => { setAuthTab('join'); setAuthError(null); }} style={{ flex: 1, minHeight: '38px', padding: '6px 8px', borderRadius: '8px', border: 'none', background: authTab === 'join' ? '#fff' : 'transparent', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
+                Request to Join
+              </button>
+              <button type="button" onClick={() => { setAuthTab('register'); setAuthError(null); }} style={{ flex: 1, minHeight: '38px', padding: '6px 8px', borderRadius: '8px', border: 'none', background: authTab === 'register' ? '#fff' : 'transparent', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
+                {t?.fac_tab_register || 'New Pharmacy'}
               </button>
             </div>
           </div>
 
-          <div style={{ padding: '24px' }}>
+          <div style={{ padding: '20px' }}>
             {authError && (
-              <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 12px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px' }}>
+              <div role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '10px 12px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', fontWeight: 600 }}>
                 {authError}
               </div>
             )}
 
-            {authTab === 'login' ? (
-              <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div>
-                  <label htmlFor="staff-login-user" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>
-                    {t?.fac_label_identifier || 'Username or Email'}
-                  </label>
-                  <input
-                    id="staff-login-user"
-                    name="username"
-                    type="text"
-                    autoComplete="username"
-                    required
-                    value={loginIdentifier}
-                    onChange={(e) => setLoginIdentifier(e.target.value)}
-                    style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }}
-                  />
+            {joinNotice && (
+              <div role="status" style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', padding: '10px 12px', borderRadius: '8px', fontSize: '13px', marginBottom: '14px', fontWeight: 700 }}>
+                {joinNotice}
+              </div>
+            )}
+
+            {authTab === 'login' && (
+              <>
+                <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div>
+                    <label htmlFor="staff-login-user" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>
+                      {t?.fac_label_identifier || 'Email or Username'}
+                    </label>
+                    <input
+                      id="staff-login-user"
+                      name="username"
+                      type="text"
+                      autoComplete="username"
+                      required
+                      value={loginIdentifier}
+                      onChange={(e) => setLoginIdentifier(e.target.value)}
+                      style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="staff-login-pass" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>
+                      {t?.fac_label_password || 'Password'}
+                    </label>
+                    <input
+                      id="staff-login-pass"
+                      name="password"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }}
+                    />
+                  </div>
+                  <button type="submit" disabled={authLoading} className="btn-primary" style={{ width: '100%', borderRadius: '10px' }}>
+                    {authLoading ? 'Signing in...' : (t?.fac_btn_signin || 'Sign In to Facility Portal')}
+                  </button>
+                </form>
+
+                {demoMode && (
+                  <div data-testid="demo-staff-accounts-box" style={{ marginTop: '16px', padding: '12px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a', marginBottom: '6px' }}>
+                      Demo Staff Accounts (F1–F4 · password from DEMO_PASSWORD)
+                    </div>
+                    <div style={{ display: 'grid', gap: '6px' }}>
+                      {DEMO_STAFF_ACCOUNTS.map(acc => (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => setLoginIdentifier(acc.email)}
+                          style={{ textAlign: 'left', background: '#fff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 10px', fontSize: '12px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}
+                        >
+                          <strong style={{ color: '#0f172a' }}>{acc.label}</strong>
+                          <code style={{ color: '#0f766e' }}>{acc.email}</code>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {authTab === 'join' && (
+              <form onSubmit={handleRequestJoin} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <p style={{ fontSize: '12px', color: '#475569' }}>
+                  Request access to an existing pharmacy. An administrator must approve your account before you can edit stock.
+                </p>
+                <input type="text" required placeholder="Existing Facility ID (e.g. F1, F2, F3, F4)" value={joinFacilityId} onChange={(e) => setJoinFacilityId(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
+                <input type="text" required placeholder="Your Full Name" value={regName} onChange={(e) => setRegName(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
+                <input type="email" placeholder="Work Email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <input type="text" required placeholder="Username (min 3)" value={regUsername} onChange={(e) => setRegUsername(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
+                  <input type="password" required placeholder="Password (min 6)" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
                 </div>
-                <div>
-                  <label htmlFor="staff-login-pass" style={{ display: 'block', fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>
-                    {t?.fac_label_password || 'Password'}
-                  </label>
-                  <input
-                    id="staff-login-pass"
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }}
-                  />
-                </div>
-                <button type="submit" disabled={authLoading} className="btn-primary" style={{ width: '100%', borderRadius: '10px' }}>
-                  {authLoading ? 'Signing in...' : (t?.fac_btn_signin || 'Sign In to Facility Portal')}
+                <button type="submit" disabled={authLoading} className="btn-primary" style={{ width: '100%' }}>
+                  {authLoading ? 'Submitting...' : 'Submit Join Request'}
                 </button>
               </form>
-            ) : (
+            )}
+
+            {authTab === 'register' && (
               <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <input type="text" required placeholder="Staff Name" value={regName} onChange={(e) => setRegName(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
+                <p style={{ fontSize: '12px', color: '#475569' }}>
+                  New pharmacy registrations start as <strong>Pending Approval</strong> and cannot publish live inventory until verified by an administrator.
+                </p>
+                <input type="text" required placeholder="Staff Name" value={regName} onChange={(e) => setRegName(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
+                <input type="email" placeholder="Staff Email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <input type="text" required placeholder="Username (min 3)" autoComplete="username" value={regUsername} onChange={(e) => setRegUsername(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
-                  <input type="password" required placeholder="Password (min 6)" autoComplete="new-password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
+                  <input type="text" required placeholder="Username (min 3)" autoComplete="username" value={regUsername} onChange={(e) => setRegUsername(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
+                  <input type="password" required placeholder="Password (min 6)" autoComplete="new-password" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
                 </div>
-                <input type="text" required placeholder="Pharmacy / Hospital Name" value={facilityName} onChange={(e) => setFacilityName(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
+                <input type="text" required placeholder="Pharmacy / Hospital Name" value={facilityName} onChange={(e) => setFacilityName(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  <select value={facilityType} onChange={(e) => setFacilityType(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+                  <select value={facilityType} onChange={(e) => setFacilityType(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }}>
                     <option value="private_pharmacy">Retail Pharmacy</option>
                     <option value="jan_aushadhi">Jan Aushadhi Kendra</option>
                     <option value="phc">PHC Dispensary</option>
                     <option value="govt_hospital">Govt Hospital</option>
                   </select>
-                  <input type="tel" required placeholder="Pharmacy Phone (+91...)" value={facilityPhone} onChange={(e) => setFacilityPhone(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
+                  <input type="tel" required placeholder="Pharmacy Phone (+91...)" value={facilityPhone} onChange={(e) => setFacilityPhone(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
                 </div>
-                <input type="text" required placeholder="Complete Address" value={facilityAddress} onChange={(e) => setFacilityAddress(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
+                <input type="text" required placeholder="Complete Address" value={facilityAddress} onChange={(e) => setFacilityAddress(e.target.value)} style={{ padding: '9px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', minHeight: '44px' }} />
                 <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}>
                   <div style={{ fontWeight: 700, marginBottom: '6px' }}>Opening Hours (Required — Asia/Kolkata)</div>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
@@ -518,7 +619,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
                   {geoMessage && <span style={{ fontSize: '11px', color: '#0f766e' }}>{geoMessage}</span>}
                 </div>
                 <button type="submit" disabled={authLoading} className="btn-primary" style={{ width: '100%', borderRadius: '10px' }}>
-                  {authLoading ? 'Registering...' : 'Register Facility & Start'}
+                  {authLoading ? 'Registering...' : 'Register Facility Request'}
                 </button>
               </form>
             )}
@@ -531,28 +632,41 @@ export default function FacilityView({ t, user, onUserLogin }) {
   const staleCount = inventory.filter(i => i.freshness === 'stale' || i.freshness === 'unknown').length;
   const agingCount = inventory.filter(i => i.freshness === 'aging').length;
   const lowOutCount = inventory.filter(i => i.status === 'low' || i.status === 'out_of_stock').length;
+  const pendingConfirmList = reservations.filter(r => r.status === 'pending');
   const activeHoldsList = reservations.filter(r => ['pending', 'confirmed'].includes(r.status));
+  const expiringSoonList = activeHoldsList.filter(r => {
+    const exp = new Date(r.expires_at || r.hold_expires_at).getTime();
+    return exp - Date.now() <= 60 * 60000;
+  });
+  const isFacilityVerified = activeFacility?.status === 'verified';
+
+  const staffTabs = [
+    { id: 'today', label: 'Today', icon: Clock },
+    { id: 'stock', label: 'Stock', icon: PackageCheck },
+    { id: 'collect', label: 'Collect', icon: Ticket },
+    { id: 'hours', label: 'More', icon: CalendarCheck2 }
+  ];
 
   return (
-    <div style={{ maxWidth: '1240px', margin: '0 auto', padding: '20px 16px' }}>
-      {/* Facility Header */}
-      <div style={{
+    <div style={{ maxWidth: '1180px', margin: '0 auto', padding: '16px 14px 88px' }}>
+      {/* Top Staff Header */}
+      <header style={{
         background: '#ffffff',
         borderRadius: '16px',
         border: '1px solid #e2e8f0',
-        padding: '18px 22px',
-        marginBottom: '18px',
+        padding: '16px 18px',
+        marginBottom: '14px',
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: '14px'
+        gap: '12px'
       }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: '21px', fontWeight: 800, color: '#0f172a', margin: 0 }}>{activeFacility?.name}</h1>
-            <span className={activeFacility?.status === 'verified' ? 'badge-instock' : 'badge-low'}>
-              {activeFacility?.status === 'verified' ? '✓ Verified Facility' : activeFacility?.status === 'suspended' ? '✕ Suspended' : '⏳ Pending Verification'}
+            <h1 style={{ fontSize: '19px', fontWeight: 800, color: '#0f172a', margin: 0 }}>{activeFacility?.name}</h1>
+            <span className={isFacilityVerified ? 'badge-instock' : 'badge-low'}>
+              {isFacilityVerified ? 'Verified Pharmacy' : activeFacility?.status === 'suspended' ? 'Suspended' : 'Pending Approval'}
             </span>
           </div>
           <div style={{ fontSize: '12px', color: '#475569', marginTop: '4px', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -561,140 +675,69 @@ export default function FacilityView({ t, user, onUserLogin }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => setShowExcelModal(true)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px', padding: '8px 12px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" disabled={!isFacilityVerified} onClick={() => setShowExcelModal(true)} className="btn-secondary" style={{ fontSize: '12px', padding: '8px 12px', minHeight: '40px' }}>
             <FileSpreadsheet size={14} color="#0f766e" /> <span>Excel / CSV Import</span>
           </button>
-          <button type="button" onClick={handleOpenAddModal} className="btn-primary" style={{ fontSize: '12px', borderRadius: '8px', padding: '8px 14px' }}>
+          <button type="button" disabled={!isFacilityVerified} onClick={handleOpenAddModal} className="btn-primary" style={{ fontSize: '12px', padding: '8px 14px', minHeight: '40px' }}>
             <Plus size={14} /> <span>Add Medicine</span>
           </button>
-        </div>
-      </div>
-
-      {/* PRIORITY ATTENTION DASHBOARD CARDS */}
-      <section aria-label="What needs attention" data-testid="staff-priority-cards" style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-        gap: '12px',
-        marginBottom: '18px'
-      }}>
-        <button
-          type="button"
-          onClick={() => setActiveTab('holds')}
-          style={{ textAlign: 'left', background: activeHoldsList.length > 0 ? '#f0fdfa' : '#ffffff', border: '1.5px solid #99f6e4', borderRadius: '14px', padding: '14px 16px', cursor: 'pointer' }}
-        >
-          <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f766e' }}>1. Active Holds Expiring</div>
-          <div style={{ fontSize: '26px', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>{activeHoldsList.length}</div>
-          <div style={{ fontSize: '11px', color: '#475569' }}>Sorted by earliest collect-by deadline</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('workspace')}
-          style={{ textAlign: 'left', background: staleCount > 0 ? '#fffbeb' : '#ffffff', border: '1.5px solid #fde68a', borderRadius: '14px', padding: '14px 16px', cursor: 'pointer' }}
-        >
-          <div style={{ fontSize: '12px', fontWeight: 700, color: '#92400e' }}>2. Stale / Unverified Stock</div>
-          <div style={{ fontSize: '26px', fontWeight: 900, color: '#b45309', marginTop: '2px' }}>{staleCount}</div>
-          <div style={{ fontSize: '11px', color: '#475569' }}>{agingCount} aging (24–48h) queued next</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('workspace')}
-          style={{ textAlign: 'left', background: lowOutCount > 0 ? '#fef2f2' : '#ffffff', border: '1.5px solid #fecaca', borderRadius: '14px', padding: '14px 16px', cursor: 'pointer' }}
-        >
-          <div style={{ fontSize: '12px', fontWeight: 700, color: '#991b1b' }}>3. Low / Out-of-Stock Items</div>
-          <div style={{ fontSize: '26px', fontWeight: 900, color: '#b91c1c', marginTop: '2px' }}>{lowOutCount}</div>
-          <div style={{ fontSize: '11px', color: '#475569' }}>Review shelf counts in Workspace</div>
-        </button>
-      </section>
-
-      {/* PICKUP CODE LOOKUP & VERIFICATION DESK */}
-      <section aria-label="Pickup Code Lookup" style={{
-        background: '#f8fafc',
-        border: '1.5px solid #0f766e',
-        borderRadius: '14px',
-        padding: '16px 20px',
-        marginBottom: '18px'
-      }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Ticket size={22} color="#0f766e" />
-            <div>
-              <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>Pickup Code Lookup &amp; Dispense Desk</div>
-              <div style={{ fontSize: '12px', color: '#475569' }}>Look up a customer&apos;s 6-digit code (scoped strictly to your pharmacy, rate-limited).</div>
-            </div>
-          </div>
-
-          <form onSubmit={handleLookupCode} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              aria-label="6-digit pickup code"
-              placeholder="6-Digit Code"
-              value={pickupCodeInput}
-              onChange={(e) => setPickupCodeInput(e.target.value.replace(/\D/g, ''))}
-              style={{ width: '150px', padding: '8px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontFamily: 'monospace', fontWeight: 800, fontSize: '16px', letterSpacing: '2px', textAlign: 'center', minHeight: '42px' }}
-            />
-            <button type="submit" disabled={pickupCodeInput.length !== 6} className="btn-secondary" style={{ borderRadius: '8px', padding: '8px 14px', minHeight: '42px' }}>
-              <Search size={14} /> Find Hold
+          {onLogout && (
+            <button type="button" onClick={onLogout} className="btn-secondary" style={{ fontSize: '12px', padding: '8px 10px', minHeight: '40px' }}>
+              <LogOut size={14} /> <span>Sign Out</span>
             </button>
-            <button type="button" disabled={pickupCodeInput.length !== 6} onClick={() => handleCollectHold(pickupCodeInput, false)} className="btn-primary" style={{ borderRadius: '8px', padding: '8px 14px', minHeight: '42px' }}>
-              <Check size={14} /> Dispense Now
-            </button>
-          </form>
+          )}
         </div>
+      </header>
 
-        {lookupHold && (
-          <div data-testid="lookup-hold-preview" style={{ marginTop: '12px', background: '#ffffff', border: '1px solid #99f6e4', borderRadius: '10px', padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '14px', color: '#0f172a' }}>
-                {lookupHold.medicine_name} × {lookupHold.quantity} — Status: <span style={{ textTransform: 'uppercase', color: '#0f766e' }}>{lookupHold.status}</span>
-              </div>
-              <div style={{ fontSize: '12px', color: '#475569' }}>
-                Nickname: {lookupHold.patient_nickname || 'Guest'} • Expires: {new Date(lookupHold.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {lookupHold.status === 'pending' && (
-                <button type="button" onClick={() => handleConfirmHold(lookupHold.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px' }}>
-                  Confirm
-                </button>
-              )}
-              {['pending', 'confirmed'].includes(lookupHold.status) && (
-                <>
-                  <button type="button" onClick={() => handleRejectHold(lookupHold.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px', color: '#b91c1c', borderColor: '#fecaca' }}>
-                    Reject
-                  </button>
-                  <button type="button" onClick={() => handleCollectHold(lookupHold.id, true)} className="btn-primary" style={{ fontSize: '12px', borderRadius: '8px', minHeight: '36px' }}>
-                    Collect &amp; Dispense
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
+      {!isFacilityVerified && (
+        <div role="alert" style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', padding: '12px 16px', borderRadius: '12px', fontSize: '13px', fontWeight: 700, marginBottom: '14px' }}>
+          Your facility status is <strong>{activeFacility?.status || 'pending'}</strong>. Stock publishing and CSV imports remain locked until an administrator approves your pharmacy.
+        </div>
+      )}
 
-        {dispenseStatus && (
-          <div role="status" style={{
-            marginTop: '12px',
-            padding: '10px 14px',
-            borderRadius: '8px',
-            fontSize: '13px',
-            fontWeight: 700,
-            background: dispenseStatus.success ? '#ecfdf5' : '#fef2f2',
-            color: dispenseStatus.success ? '#065f46' : '#991b1b',
-            border: `1px solid ${dispenseStatus.success ? '#a7f3d0' : '#fecaca'}`
-          }}>
-            {dispenseStatus.message}
-          </div>
+      {/* Desktop Staff Tabs (Today | Stock | Collect | More) */}
+      <nav aria-label="Staff Desktop Navigation" className="desktop-nav-links" style={{ marginBottom: '16px', background: '#ffffff', padding: '6px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+        {staffTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              data-testid={`staff-tab-${tab.id}`}
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                flex: 1,
+                minHeight: '44px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                border: 'none',
+                borderRadius: '8px',
+                background: active ? '#0f766e' : 'transparent',
+                color: active ? '#ffffff' : '#334155',
+                fontWeight: 700,
+                fontSize: '13px',
+                cursor: 'pointer'
+              }}
+            >
+              <Icon size={15} aria-hidden="true" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+        {ENABLE_DIAGNOSTICS && (
+          <button type="button" onClick={() => setActiveTab('diagnostics')} style={{ minHeight: '44px', padding: '0 12px', border: 'none', borderRadius: '8px', background: activeTab === 'diagnostics' ? '#0f766e' : 'transparent', color: activeTab === 'diagnostics' ? '#fff' : '#334155', fontWeight: 700 }}>
+            <Microscope size={14} /> Diagnostics
+          </button>
         )}
-      </section>
+      </nav>
 
       {statusBanner && (
         <div role="status" style={{
-          marginBottom: '16px',
+          marginBottom: '14px',
           padding: '12px 16px',
           borderRadius: '10px',
           fontSize: '13px',
@@ -707,26 +750,210 @@ export default function FacilityView({ t, user, onUserLogin }) {
         </div>
       )}
 
-      {/* TABS */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', marginBottom: '16px', gap: '16px', flexWrap: 'wrap' }}>
-        <button type="button" onClick={() => setActiveTab('workspace')} style={{ padding: '10px 4px', border: 'none', background: 'none', fontWeight: 800, cursor: 'pointer', color: activeTab === 'workspace' ? '#0f766e' : '#64748b', borderBottom: activeTab === 'workspace' ? '2px solid #0f766e' : '2px solid transparent' }}>
-          Stock Update Workspace ({inventory.length})
-        </button>
-        <button type="button" onClick={() => setActiveTab('holds')} style={{ padding: '10px 4px', border: 'none', background: 'none', fontWeight: 800, cursor: 'pointer', color: activeTab === 'holds' ? '#0f766e' : '#64748b', borderBottom: activeTab === 'holds' ? '2px solid #0f766e' : '2px solid transparent' }}>
-          Reservation Queue ({activeHoldsList.length} active / {reservations.length})
-        </button>
-        <button type="button" onClick={() => setActiveTab('hours')} style={{ padding: '10px 4px', border: 'none', background: 'none', fontWeight: 800, cursor: 'pointer', color: activeTab === 'hours' ? '#0f766e' : '#64748b', borderBottom: activeTab === 'hours' ? '2px solid #0f766e' : '2px solid transparent' }}>
-          Opening Hours
-        </button>
-        {ENABLE_DIAGNOSTICS && (
-          <button type="button" onClick={() => setActiveTab('diagnostics')} style={{ padding: '10px 4px', border: 'none', background: 'none', fontWeight: 800, cursor: 'pointer', color: activeTab === 'diagnostics' ? '#0f766e' : '#64748b' }}>
-            <Microscope size={14} /> Diagnostics ({diagnosticServices.length})
-          </button>
-        )}
-      </div>
+      {/* TAB: TODAY (PRIORITY QUEUES) */}
+      {activeTab === 'today' && (
+        <div style={{ display: 'grid', gap: '16px' }}>
+          <section aria-label="What needs attention" data-testid="staff-priority-cards" style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: '12px'
+          }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('collect')}
+              style={{ textAlign: 'left', background: pendingConfirmList.length > 0 ? '#f0fdfa' : '#ffffff', border: '1.5px solid #99f6e4', borderRadius: '14px', padding: '14px 16px', cursor: 'pointer' }}
+            >
+              <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f766e' }}>1. Awaiting Confirmation / Expiring</div>
+              <div style={{ fontSize: '26px', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>{activeHoldsList.length}</div>
+              <div style={{ fontSize: '11px', color: '#475569' }}>{pendingConfirmList.length} pending · {expiringSoonList.length} expiring &lt;60m</div>
+            </button>
 
-      {/* TAB 1: STOCK UPDATE WORKSPACE */}
-      {activeTab === 'workspace' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('stock')}
+              style={{ textAlign: 'left', background: staleCount > 0 ? '#fffbeb' : '#ffffff', border: '1.5px solid #fde68a', borderRadius: '14px', padding: '14px 16px', cursor: 'pointer' }}
+            >
+              <div style={{ fontSize: '12px', fontWeight: 700, color: '#92400e' }}>2. Stale / Unverified Stock</div>
+              <div style={{ fontSize: '26px', fontWeight: 900, color: '#b45309', marginTop: '2px' }}>{staleCount}</div>
+              <div style={{ fontSize: '11px', color: '#475569' }}>{agingCount} aging (24–48h) queued next</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('stock')}
+              style={{ textAlign: 'left', background: lowOutCount > 0 ? '#fef2f2' : '#ffffff', border: '1.5px solid #fecaca', borderRadius: '14px', padding: '14px 16px', cursor: 'pointer' }}
+            >
+              <div style={{ fontSize: '12px', fontWeight: 700, color: '#991b1b' }}>3. Low / Out-of-Stock Items</div>
+              <div style={{ fontSize: '26px', fontWeight: 900, color: '#b91c1c', marginTop: '2px' }}>{lowOutCount}</div>
+              <div style={{ fontSize: '11px', color: '#475569' }}>Tap to inspect &amp; verify stock workspace</div>
+            </button>
+          </section>
+
+          <section className="card-surface" style={{ padding: '16px', display: 'grid', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <h2 style={{ fontSize: '16px', fontWeight: 800 }}>Active Reservations Queue ({activeHoldsList.length})</h2>
+              <button type="button" onClick={() => setActiveTab('collect')} className="btn-primary" style={{ minHeight: '38px', fontSize: '13px' }}>
+                Open Pickup Desk
+              </button>
+            </div>
+            {activeHoldsList.length === 0 ? (
+              <p style={{ fontSize: '13px', color: '#475569' }}>No active reservations right now.</p>
+            ) : (
+              activeHoldsList.slice(0, 5).map(r => (
+                <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <div>
+                    <strong style={{ fontSize: '14px' }}>{r.medicine_name} &times; {r.quantity}</strong>
+                    <div style={{ fontSize: '12px', color: '#475569' }}>
+                      Code: <strong>{r.code || r.pickup_code}</strong> · {r.patient_nickname || 'Guest'} · Expires {new Date(r.expires_at || r.hold_expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => setActiveTab('collect')} className="btn-secondary" style={{ minHeight: '36px', fontSize: '12px' }}>
+                    Handle
+                  </button>
+                </div>
+              ))
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* TAB: COLLECT (PICKUP DESK + FULL RESERVATION QUEUE) */}
+      {activeTab === 'collect' && (
+        <div style={{ display: 'grid', gap: '16px' }}>
+          <section aria-label="Pickup Code Lookup" style={{
+            background: '#ffffff',
+            border: '2px solid #0f766e',
+            borderRadius: '14px',
+            padding: '16px 18px'
+          }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Ticket size={22} color="#0f766e" />
+                <div>
+                  <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>Pickup Code Lookup &amp; Collect</div>
+                  <div style={{ fontSize: '12px', color: '#475569' }}>Scoped strictly to your facility and rate-limited.</div>
+                </div>
+              </div>
+
+              <form onSubmit={handleLookupCode} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  aria-label="6-digit pickup code"
+                  placeholder="6-Digit Code"
+                  value={pickupCodeInput}
+                  onChange={(e) => setPickupCodeInput(e.target.value.replace(/\D/g, ''))}
+                  style={{ width: '148px', padding: '8px 12px', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontFamily: 'monospace', fontWeight: 800, fontSize: '16px', letterSpacing: '2px', textAlign: 'center', minHeight: '44px' }}
+                />
+                <button type="submit" disabled={pickupCodeInput.length !== 6} className="btn-secondary" style={{ borderRadius: '8px', padding: '8px 14px', minHeight: '44px' }}>
+                  <Search size={14} /> Find Reservation
+                </button>
+                <button type="button" disabled={pickupCodeInput.length !== 6} onClick={() => handleCollectHold(pickupCodeInput, false)} className="btn-primary" style={{ borderRadius: '8px', padding: '8px 14px', minHeight: '44px' }}>
+                  <Check size={14} /> Collect Now
+                </button>
+              </form>
+            </div>
+
+            {lookupHold && (
+              <div data-testid="lookup-hold-preview" style={{ marginTop: '12px', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: '10px', padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '14px', color: '#0f172a' }}>
+                    {lookupHold.medicine_name} &times; {lookupHold.quantity} — Status: <span style={{ textTransform: 'uppercase', color: '#0f766e' }}>{lookupHold.status}</span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#475569' }}>
+                    Patient name: {lookupHold.patient_nickname || 'Guest'} • Expires: {new Date(lookupHold.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {lookupHold.status === 'pending' && (
+                    <button type="button" onClick={() => handleConfirmHold(lookupHold.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px' }}>
+                      Confirm
+                    </button>
+                  )}
+                  {['pending', 'confirmed'].includes(lookupHold.status) && (
+                    <>
+                      <button type="button" onClick={() => handleRejectHold(lookupHold.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px', color: '#b91c1c', borderColor: '#fecaca' }}>
+                        Reject
+                      </button>
+                      <button type="button" onClick={() => handleCollectHold(lookupHold.id, true)} className="btn-primary" style={{ fontSize: '12px', borderRadius: '8px', minHeight: '40px' }}>
+                        Collect &amp; Dispense
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {dispenseStatus && (
+              <div role="status" style={{
+                marginTop: '12px',
+                padding: '10px 14px',
+                borderRadius: '8px',
+                fontSize: '13px',
+                fontWeight: 700,
+                background: dispenseStatus.success ? '#ecfdf5' : '#fef2f2',
+                color: dispenseStatus.success ? '#065f46' : '#991b1b',
+                border: `1px solid ${dispenseStatus.success ? '#a7f3d0' : '#fecaca'}`
+              }}>
+                {dispenseStatus.message}
+              </div>
+            )}
+          </section>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <h2 style={{ fontSize: '16px', fontWeight: 800 }}>All Facility Reservations ({reservations.length})</h2>
+            {reservations.length === 0 ? (
+              <div className="card-surface" style={{ padding: '28px', textAlign: 'center', color: '#475569' }}>
+                No reservations yet for this facility.
+              </div>
+            ) : (
+              reservations.map((res) => {
+                const code = res.code || res.pickup_code;
+                const isActionable = ['pending', 'confirmed'].includes(res.status);
+                return (
+                  <article key={res.id} data-testid={`staff-res-${res.id}`} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 16px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '15px', color: '#0f172a' }}>
+                        {res.medicine_name} &times; {res.quantity} <span style={{ fontSize: '12px', fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>({res.status})</span>
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>
+                        Name: {res.patient_nickname || 'Guest'} • Expires: {new Date(res.expires_at || res.hold_expires_at).toLocaleString()}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ background: '#0f766e', color: '#fff', padding: '6px 12px', borderRadius: '8px', fontFamily: 'monospace', fontWeight: 900, fontSize: '16px', letterSpacing: '2px' }}>
+                        {code}
+                      </span>
+
+                      {res.status === 'pending' && (
+                        <button type="button" onClick={() => handleConfirmHold(res.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px', padding: '6px 12px' }}>
+                          Confirm
+                        </button>
+                      )}
+
+                      {isActionable && (
+                        <>
+                          <button type="button" onClick={() => handleRejectHold(res.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px', padding: '6px 12px', color: '#b91c1c', borderColor: '#fecaca' }}>
+                            Reject
+                          </button>
+                          <button type="button" onClick={() => handleCollectHold(res.id, true)} className="btn-primary" style={{ fontSize: '12px', borderRadius: '8px', padding: '6px 14px', minHeight: '40px' }}>
+                            Collect
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: STOCK WORKSPACE */}
+      {activeTab === 'stock' && (
         <div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '12px' }}>
             <input
@@ -734,12 +961,13 @@ export default function FacilityView({ t, user, onUserLogin }) {
               placeholder="Filter stock by medicine or composition..."
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
-              style={{ width: '300px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', minHeight: '40px' }}
+              style={{ flex: '1 1 220px', maxWidth: '340px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', minHeight: '44px' }}
             />
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <button
                 type="button"
+                disabled={!isFacilityVerified}
                 onClick={() => {
                   const next = { ...stagedChanges };
                   inventory.forEach(item => {
@@ -766,22 +994,21 @@ export default function FacilityView({ t, user, onUserLogin }) {
                 <button
                   type="button"
                   data-testid="submit-workspace-btn"
-                  disabled={submittingBatch}
-                  onClick={handleSubmitWorkspace}
+                  disabled={!isFacilityVerified || submittingBatch}
+                  onClick={() => setShowReviewModal(true)}
                   className="btn-primary"
-                  style={{ padding: '8px 16px', fontSize: '13px', borderRadius: '10px', minHeight: '42px' }}
+                  style={{ padding: '8px 16px', fontSize: '13px', borderRadius: '10px' }}
                 >
                   <Save size={15} />
-                  <span>{submittingBatch ? 'Submitting...' : `Submit ${stagedList.length} Verified Update(s)`}</span>
+                  <span>{`Review & Save ${stagedList.length} Update(s)`}</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Changed Rows Review Bar */}
           {stagedList.length > 0 && (
             <div data-testid="workspace-review-bar" style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: '12px', padding: '10px 14px', marginBottom: '12px', fontSize: '12px', color: '#0f172a' }}>
-              <strong>Review staged updates ({stagedList.length}):</strong>{' '}
+              <strong>Staged updates ({stagedList.length}):</strong>{' '}
               {stagedList.filter(s => s.action === 'verify_unchanged').length} verified unchanged,{' '}
               {stagedList.filter(s => s.action === 'update').length} edited quantities/prices.
               <button type="button" onClick={() => setStagedChanges({})} style={{ marginLeft: '12px', background: 'none', border: 'none', color: '#b91c1c', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>
@@ -796,7 +1023,8 @@ export default function FacilityView({ t, user, onUserLogin }) {
                 <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '12px', textTransform: 'uppercase' }}>
                   <th style={{ padding: '12px 14px' }}>Queue / Medicine</th>
                   <th style={{ padding: '12px 14px' }}>Status</th>
-                  <th style={{ padding: '12px 14px' }}>Quantity</th>
+                  <th style={{ padding: '12px 14px' }}>Physical Qty</th>
+                  <th style={{ padding: '12px 14px' }}>Reserved / Avail</th>
                   <th style={{ padding: '12px 14px' }}>Unit Price (₹)</th>
                   <th style={{ padding: '12px 14px' }}>Last Verified</th>
                   <th style={{ padding: '12px 14px', textAlign: 'right' }}>Verify / Actions</th>
@@ -808,6 +1036,8 @@ export default function FacilityView({ t, user, onUserLogin }) {
                   const qtyVal = staged ? staged.quantity : (item.quantity ?? '');
                   const priceVal = staged ? staged.unit_price : (item.unit_price ?? '');
                   const statusVal = staged ? staged.status : item.status;
+                  const reservedVal = item.reserved_quantity || 0;
+                  const availVal = qtyVal === '' || qtyVal === null ? '—' : Math.max(0, Number(qtyVal) - reservedVal);
                   const isUnverifiedOrStale = item.freshness === 'stale' || item.freshness === 'unknown';
 
                   return (
@@ -824,11 +1054,6 @@ export default function FacilityView({ t, user, onUserLogin }) {
                         <div style={{ fontSize: '11px', color: '#475569' }}>
                           {item.composition} {item.strength ? `• ${item.strength}` : ''} • {item.form}
                         </div>
-                        {activeHoldMedIds.has(item.medicine_id) && (
-                          <span style={{ fontSize: '10px', fontWeight: 800, color: '#0f766e', background: '#ccfbf1', padding: '1px 6px', borderRadius: '4px' }}>
-                            Active Hold ({item.reserved_quantity || 1} reserved)
-                          </span>
-                        )}
                       </td>
 
                       <td style={{ padding: '10px 14px' }}>
@@ -855,6 +1080,11 @@ export default function FacilityView({ t, user, onUserLogin }) {
                         />
                       </td>
 
+                      <td style={{ padding: '10px 14px', fontSize: '12px', color: '#334155' }}>
+                        <div>Res: <strong>{reservedVal}</strong></div>
+                        <div>Avail: <strong style={{ color: '#0f766e' }}>{availVal}</strong></div>
+                      </td>
+
                       <td style={{ padding: '10px 14px' }}>
                         <input
                           type="number"
@@ -872,7 +1102,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
                           {item.freshness === 'fresh' ? 'Fresh <24h' : item.freshness === 'aging' ? 'Aging 24–48h' : item.freshness === 'stale' ? 'Stale >48h' : 'Not Verified'}
                         </span>
                         {item.last_verified_at && (
-                          <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                          <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
                             {new Date(item.last_verified_at).toLocaleString()}
                           </div>
                         )}
@@ -888,6 +1118,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
                               padding: '5px 10px',
                               fontSize: '11px',
                               borderRadius: '6px',
+                              minHeight: '36px',
                               background: staged?.action === 'verify_unchanged' ? '#0f766e' : '#ffffff',
                               color: staged?.action === 'verify_unchanged' ? '#ffffff' : '#0f766e',
                               borderColor: '#0f766e'
@@ -900,7 +1131,7 @@ export default function FacilityView({ t, user, onUserLogin }) {
                             type="button"
                             aria-label={`Delete ${item.brand_name}`}
                             onClick={() => handleDeleteMedicine(item.medicine_id, item.brand_name)}
-                            style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '6px' }}
+                            style={{ background: 'none', border: 'none', color: '#475569', cursor: 'pointer', padding: '6px' }}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -915,56 +1146,73 @@ export default function FacilityView({ t, user, onUserLogin }) {
         </div>
       )}
 
-      {/* TAB 2: RESERVATION QUEUE (SORTED BY EXPIRY SOONEST FIRST) */}
-      {activeTab === 'holds' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {reservations.length === 0 ? (
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '36px', textAlign: 'center', color: '#475569' }}>
-              No reservations yet for this facility.
+      {/* REVIEW & SAVE STAGED INVENTORY MODAL */}
+      {showReviewModal && (
+        <div role="dialog" aria-modal="true" aria-label="Review Stock Changes" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '14px' }}>
+          <div className="card-surface" style={{ width: '100%', maxWidth: '520px', maxHeight: '85vh', overflowY: 'auto', padding: '20px', display: 'grid', gap: '12px' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 800 }}>Confirm Physical Verification ({stagedList.length} items)</h2>
+            <p style={{ fontSize: '13px', color: '#475569' }}>
+              Review each item below before saving. Physical verification timestamps will be updated only for these confirmed entries.
+            </p>
+            <div style={{ maxHeight: '260px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '8px', display: 'grid', gap: '6px' }}>
+              {stagedList.map(s => (
+                <div key={s.medicine_id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', padding: '6px 8px', background: '#f8fafc', borderRadius: '6px' }}>
+                  <strong>{s.brand_name}</strong>
+                  <span>{s.action === 'verify_unchanged' ? 'Verify unchanged' : `Qty: ${s.quantity} · ₹${s.unit_price ?? '-'}`}</span>
+                </div>
+              ))}
             </div>
-          ) : (
-            reservations.map((res) => {
-              const code = res.code || res.pickup_code;
-              const isActionable = ['pending', 'confirmed'].includes(res.status);
-              return (
-                <article key={res.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: '15px', color: '#0f172a' }}>
-                      {res.medicine_name} × {res.quantity} <span style={{ fontSize: '12px', fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>({res.status})</span>
-                    </div>
-                    <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>
-                      Nickname: {res.patient_nickname || 'Guest'} • Expires: {new Date(res.expires_at || res.hold_expires_at).toLocaleString()}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ background: '#0f766e', color: '#fff', padding: '6px 12px', borderRadius: '8px', fontFamily: 'monospace', fontWeight: 900, fontSize: '16px', letterSpacing: '2px' }}>
-                      {code}
-                    </span>
-
-                    {res.status === 'pending' && (
-                      <button type="button" onClick={() => handleConfirmHold(res.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px', padding: '6px 12px' }}>
-                        Confirm
-                      </button>
-                    )}
-
-                    {isActionable && (
-                      <>
-                        <button type="button" onClick={() => handleRejectHold(res.id)} className="btn-secondary" style={{ fontSize: '12px', borderRadius: '8px', padding: '6px 12px', color: '#b91c1c', borderColor: '#fecaca' }}>
-                          Reject
-                        </button>
-                        <button type="button" onClick={() => handleCollectHold(res.id, true)} className="btn-primary" style={{ fontSize: '12px', borderRadius: '8px', padding: '6px 14px', minHeight: '38px' }}>
-                          Collect
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </article>
-              );
-            })
-          )}
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button type="button" onClick={() => setShowReviewModal(false)} className="btn-secondary" style={{ flex: 1 }}>
+                Back
+              </button>
+              <button
+                type="button"
+                data-testid="review-confirm-submit-btn"
+                disabled={submittingBatch}
+                onClick={handleSubmitWorkspace}
+                className="btn-primary"
+                style={{ flex: 2 }}
+              >
+                {submittingBatch ? 'Saving...' : `Confirm & Save ${stagedList.length} Items`}
+              </button>
+            </div>
+          </div>
         </div>
       )}
+
+      {/* Mobile Bottom Nav for Staff (Today | Stock | Collect | More) */}
+      <nav className="mobile-bottom-nav" aria-label="Staff Mobile Navigation">
+        {staffTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                border: 'none',
+                background: '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '3px',
+                minHeight: '56px',
+                fontSize: '11px',
+                fontWeight: active ? 800 : 600,
+                color: active ? '#0f766e' : '#334155',
+                borderTop: active ? '2px solid #0f766e' : '2px solid transparent',
+                cursor: 'pointer'
+              }}
+            >
+              <Icon size={19} aria-hidden="true" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* TAB 3: OPENING HOURS */}
       {activeTab === 'hours' && (
