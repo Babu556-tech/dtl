@@ -64,8 +64,8 @@ async function main() {
     page.setDefaultTimeout(10000);
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
 
-    const bannerText = await page.textContent('[data-testid="demo-mode-banner"]');
-    assert.equal(bannerText.trim(), 'DEMO MODE – Simulated pharmacies, prices and inventory. Not live availability.');
+    const bannerCount = await page.locator('[data-testid="demo-mode-banner"]').count();
+    assert.equal(bannerCount, 0, 'Demo mode banner should not render');
 
     await page.fill('#patient-medicine-search', 'dolo');
     await page.press('#patient-medicine-search', 'Enter');

@@ -48,12 +48,11 @@ export default function App() {
   const [user, setUser] = useState(() => apiClient.getUser());
   const [showHelp, setShowHelp] = useState(false);
 
-  const { data: metaData } = useQuery({
+  useQuery({
     queryKey: ['meta'],
     queryFn: () => apiClient.getMeta(),
     staleTime: 60_000,
   });
-  const demoMode = Boolean(metaData?.demo_mode);
 
   useEffect(() => {
     try {
@@ -89,24 +88,6 @@ export default function App() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: COLORS.surfaceBg }}>
-      {demoMode && (
-        <div
-          role="banner"
-          data-testid="demo-mode-banner"
-          style={{
-            background: COLORS.demoBannerBg,
-            borderBottom: `2px solid ${COLORS.demoBannerBorder}`,
-            color: COLORS.demoBannerText,
-            textAlign: 'center',
-            padding: '8px 16px',
-            fontSize: '13px',
-            fontWeight: 800
-          }}
-        >
-          DEMO MODE – Simulated pharmacies, prices and inventory. Not live availability.
-        </div>
-      )}
-
       <Navbar
         t={t}
         currentLang={currentLang}
