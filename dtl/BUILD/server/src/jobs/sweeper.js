@@ -1,12 +1,12 @@
 const { Reservation, Inventory, Medicine, Facility } = require('../db/mongo');
 const Notifier = require('../modules/notifications/notifier');
+const { runReconciliation } = require('./reconciler');
 
 async function runSweep() {
   const now = new Date();
   let expiredCount = 0;
 
   try {
-    // Find holds whose deadline has passed
     const candidates = await Reservation.find({
       status: { $in: ['pending', 'confirmed'] },
       hold_expires_at: { $lte: now }
@@ -20,8 +20,11 @@ async function runSweep() {
           status: { $in: ['pending', 'confirmed'] },
           hold_expires_at: { $lte: now }
         },
-        { $set: { status: 'expired' } },
-        { new: true }
+        {
+          $set: { status: 'expired', expired_at: now },
+          $push: { status_history: { status: 'expired', at: now, by: 'sweeper', reason: 'Hold period expired' } }
+        },
+        { returnDocument: 'after' }
       );
 
       if (!expired) continue;
@@ -33,7 +36,8 @@ async function runSweep() {
             $set: {
               reserved_quantity: {
                 $max: [0, { $subtract: [{ $ifNull: ['$reserved_quantity', 0] }, expired.quantity] }]
-              }
+              },
+              version: { $add: [{ $ifNull: ['$version', 1] }, 1] }
             }
           }
         ],
@@ -70,9 +74,13 @@ async function runSweep() {
 }
 
 function startSweeperJob() {
-  console.log('[SWEEPER] Starting background reservation & stale monitor job (interval: 60s)');
+  console.log('[SWEEPER] Starting background reservation & reconciliation job (interval: 60s)');
   runSweep();
-  return setInterval(runSweep, 60000);
+  const sweepTimer = setInterval(runSweep, 60000);
+  const reconcileTimer = setInterval(() => {
+    runReconciliation({ autoFix: false }).catch(() => {});
+  }, 5 * 60000);
+  return { sweepTimer, reconcileTimer };
 }
 
 module.exports = {

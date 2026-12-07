@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { User, Facility } = require('../../db/mongo');
 const { JWT_SECRET, JWT_EXPIRY, REFRESH_TOKEN_EXPIRY } = require('../../config/constants');
+const { validateOpeningHoursInput } = require('../../domain/openingHours');
 const Notifier = require('../notifications/notifier');
 
 function hashPassword(password) {
@@ -105,6 +106,7 @@ const authController = {
         facilityType,
         facilityAddress,
         facilityPhone,
+        opening_hours,
         facilityLat,
         facilityLng,
         email
@@ -155,12 +157,26 @@ const authController = {
       // If registering as facility staff, link or create facility
       if (assignedRole === 'staff') {
         if (!targetFacilityId) {
+          const cleanPhone = String(facilityPhone || '').trim();
+          if (!cleanPhone || cleanPhone.replace(/\D/g, '').length < 6) {
+            return res.status(400).json({
+              error: { code: 'INVALID_INPUT', message: 'A valid facility phone number is required at registration' }
+            });
+          }
+
+          const hoursValidation = validateOpeningHoursInput(opening_hours);
+          if (!hoursValidation.valid) {
+            return res.status(400).json({
+              error: { code: 'INVALID_INPUT', message: `Valid structured opening_hours are required: ${hoursValidation.message}` }
+            });
+          }
+
           targetFacilityId = 'fac-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
           const fName = facilityName && facilityName.trim() ? facilityName.trim() : `${displayName}'s Medical Shop`;
-          const allowedTypes = ['private_pharmacy', 'jan_aushadhi', 'phc', 'govt_hospital'];
+          const allowedTypes = ['private_pharmacy', 'jan_aushadhi', 'phc', 'govt_hospital', 'chc'];
           const fType = allowedTypes.includes(facilityType) ? facilityType : 'private_pharmacy';
           const fAddress = facilityAddress && facilityAddress.trim() ? facilityAddress.trim() : 'Bengaluru Urban District';
-          const fPhone = facilityPhone && facilityPhone.trim() ? facilityPhone.trim() : '+918022000000';
+          const fPhone = cleanPhone;
           
           let fLat = facilityLat ? parseFloat(facilityLat) : null;
           let fLng = facilityLng ? parseFloat(facilityLng) : null;
@@ -197,7 +213,10 @@ const authController = {
             longitude: fLng,
             location: { type: 'Point', coordinates: [fLng, fLat] },
             phone: fPhone,
-            hours: { monday_friday: '09:00 - 21:00', saturday: '09:00 - 21:00', sunday: '10:00 - 14:00' },
+            opening_hours: hoursValidation.normalized,
+            hours: hoursValidation.normalized.is_24x7
+              ? { mon_sun: '24 Hours (Round-the-Clock)' }
+              : { mon_fri: `${hoursValidation.normalized.mon.open} - ${hoursValidation.normalized.mon.close}` },
             status: 'pending',
             reliability_score: 90.0,
             verified_at: null,

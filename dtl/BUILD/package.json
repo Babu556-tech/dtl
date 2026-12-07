@@ -11,6 +11,8 @@
     "build:client": "npm run build --prefix client",
     "build": "npm run build:client",
     "clean:data": "node server/src/db/clean-demo-data.js",
+    "migrate": "node server/src/db/migrate-v2.js",
+    "migrate:rollback": "node server/src/db/rollback-v2.js",
     "seed": "node server/src/db/mongo-seed.js",
     "seed:admin": "node server/src/db/seed-admin.js",
     "test:api": "node server/src/test-api.js"

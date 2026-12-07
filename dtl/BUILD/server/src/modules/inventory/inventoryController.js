@@ -1,17 +1,15 @@
 const { Inventory, InventoryHistory, Medicine, Facility, Service, FacilityService, StockAlert } = require('../../db/mongo');
 const Notifier = require('../notifications/notifier');
 const { FRESHNESS } = require('../../config/constants');
+const { calculateFreshness } = require('../../domain/availability');
+const { validateOpeningHoursInput } = require('../../domain/openingHours');
 
 function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function getFreshnessStatus(lastUpdated) {
-  if (!lastUpdated) return 'unknown';
-  const ageMs = Date.now() - new Date(lastUpdated).getTime();
-  if (ageMs < FRESHNESS.FRESH_MS) return 'fresh';
-  if (ageMs <= FRESHNESS.AGING_MS) return 'aging';
-  return 'stale';
+function getFreshnessStatus(lastVerifiedAt) {
+  return calculateFreshness(lastVerifiedAt).state;
 }
 
 const inventoryController = {
@@ -86,7 +84,11 @@ const inventoryController = {
         if (unit_price !== undefined && unit_price !== null) inv.unit_price = Number(unit_price);
         if (batch_number) inv.batch_number = batch_number;
         inv.last_updated = now;
+        inv.last_verified_at = now;
+        inv.verification_method = 'manual';
+        inv.verified_by = userId;
         inv.updated_by = userId;
+        inv.version = (inv.version || 1) + 1;
         await inv.save();
       } else {
         const invId = 'inv-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
@@ -100,7 +102,11 @@ const inventoryController = {
           batch_number: batch_number || null,
           reserved_quantity: 0,
           updated_by: userId,
-          last_updated: now
+          last_updated: now,
+          last_verified_at: now,
+          verification_method: 'manual',
+          verified_by: userId,
+          version: 1
         });
       }
 
@@ -154,8 +160,9 @@ const inventoryController = {
 
       const formatted = items.map(r => {
         const med = medMap.get(r.medicine_id) || {};
-        const freshness = getFreshnessStatus(r.last_updated);
-        const ageHours = r.last_updated ? Math.round((Date.now() - new Date(r.last_updated).getTime()) / 3600000) : null;
+        const verifiedAt = r.last_verified_at || null;
+        const freshness = getFreshnessStatus(verifiedAt);
+        const ageHours = verifiedAt ? Math.round((Date.now() - new Date(verifiedAt).getTime()) / 3600000) : null;
         return {
           inventory_id: r.id,
           status: r.status,
@@ -164,6 +171,10 @@ const inventoryController = {
           unit_price: r.unit_price ?? med.price ?? null,
           batch_number: r.batch_number || null,
           last_updated: r.last_updated,
+          last_verified_at: verifiedAt,
+          verification_method: r.verification_method || null,
+          verified_by: r.verified_by || null,
+          version: r.version || 1,
           medicine_id: r.medicine_id,
           brand_name: med.brand_name || 'Unknown',
           generic_name: med.generic_name || '',
@@ -214,6 +225,10 @@ const inventoryController = {
         if (quantity !== undefined) existing.quantity = quantity;
         existing.updated_by = userId;
         existing.last_updated = now;
+        existing.last_verified_at = now;
+        existing.verification_method = 'manual';
+        existing.verified_by = userId;
+        existing.version = (existing.version || 1) + 1;
         await existing.save();
       } else {
         await Inventory.create({
@@ -224,7 +239,11 @@ const inventoryController = {
           quantity: quantity || null,
           reserved_quantity: 0,
           updated_by: userId,
-          last_updated: now
+          last_updated: now,
+          last_verified_at: now,
+          verification_method: 'manual',
+          verified_by: userId,
+          version: 1
         });
       }
 
@@ -284,7 +303,16 @@ const inventoryController = {
       if (confirmAllUnchanged) {
         const result = await Inventory.updateMany(
           { facility_id: facilityId },
-          { $set: { last_updated: now, updated_by: userId } }
+          {
+            $set: {
+              last_updated: now,
+              last_verified_at: now,
+              verification_method: 'bulk_unchanged',
+              verified_by: userId,
+              updated_by: userId
+            },
+            $inc: { version: 1 }
+          }
         );
 
         await InventoryHistory.create({
@@ -329,7 +357,8 @@ const inventoryController = {
   async importStock(req, res) {
     try {
       const facilityId = req.params.id;
-      const { rows } = req.body;
+      const { rows, verified_physically = false } = req.body;
+      const verifiedPhysically = verified_physically === true;
       const userId = req.user ? req.user.id : null;
       const now = new Date();
 
@@ -434,6 +463,14 @@ const inventoryController = {
           if (item.batch_number) existingInv.batch_number = item.batch_number;
           existingInv.last_updated = now;
           existingInv.updated_by = userId;
+          existingInv.version = (existingInv.version || 1) + 1;
+          if (verifiedPhysically) {
+            existingInv.last_verified_at = now;
+            existingInv.verification_method = 'csv_verified';
+            existingInv.verified_by = userId;
+          } else {
+            existingInv.verification_method = 'csv_unverified';
+          }
           await existingInv.save();
           updatedCount++;
         } else {
@@ -448,7 +485,11 @@ const inventoryController = {
             batch_number: item.batch_number,
             reserved_quantity: 0,
             updated_by: userId,
-            last_updated: now
+            last_updated: now,
+            last_verified_at: verifiedPhysically ? now : null,
+            verification_method: verifiedPhysically ? 'csv_verified' : 'csv_unverified',
+            verified_by: verifiedPhysically ? userId : null,
+            version: 1
           });
           insertedCount++;
         }
@@ -573,7 +614,19 @@ const inventoryController = {
   async updateHours(req, res) {
     try {
       const facilityId = req.params.id;
-      const { hours } = req.body;
+      const { hours, opening_hours } = req.body;
+
+      if (opening_hours) {
+        const check = validateOpeningHoursInput(opening_hours);
+        if (!check.valid) {
+          return res.status(400).json({ error: { code: 'INVALID_INPUT', message: check.message } });
+        }
+        await Facility.updateOne(
+          { id: facilityId },
+          { $set: { opening_hours: check.normalized, hours: hours || check.normalized } }
+        );
+        return res.json({ success: true, message: 'Facility opening hours updated', opening_hours: check.normalized });
+      }
 
       await Facility.updateOne(
         { id: facilityId },

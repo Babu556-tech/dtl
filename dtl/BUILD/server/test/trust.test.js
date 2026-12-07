@@ -69,6 +69,8 @@ test.before(async () => {
       role: 'staff',
       facilityName: `Trust Pharmacy ${suffix}`,
       facilityAddress: 'Jayanagar, Bengaluru',
+      facilityPhone: '+919845000222',
+      opening_hours: { is_24x7: true, timezone: 'Asia/Kolkata' },
       facilityLat: 12.93,
       facilityLng: 77.58
     })
@@ -87,7 +89,9 @@ test.before(async () => {
     quantity: 40,
     reserved_quantity: 0,
     unit_price: 25,
-    last_updated: new Date()
+    last_updated: new Date(),
+    last_verified_at: new Date(),
+    verification_method: 'manual'
   });
 });
 
@@ -160,9 +164,10 @@ test('report and negative feedback change reliability score and search reflects 
 
 test('high reliability score never makes stale (>48h) data look fresh', async () => {
   await Facility.updateOne({ id: pendingFacId }, { $set: { reliability_score: 100 } });
+  const staleAt = new Date(Date.now() - 72 * 3600000);
   await Inventory.updateOne(
     { facility_id: pendingFacId, medicine_id: medId },
-    { $set: { last_updated: new Date(Date.now() - 72 * 3600000) } }
+    { $set: { last_updated: staleAt, last_verified_at: staleAt } }
   );
 
   const searchRes = await (await fetch(`${baseUrl}/search/medicines?q=TrustTestMed-${suffix}&lat=12.93&lng=77.58`)).json();

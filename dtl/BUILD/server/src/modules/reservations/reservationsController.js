@@ -1,48 +1,23 @@
 const crypto = require('crypto');
 const { Reservation, Inventory, Medicine, Facility } = require('../../db/mongo');
-const { RESERVATION } = require('../../config/constants');
+const { RESERVATION, FRESHNESS } = require('../../config/constants');
+const { evaluateAvailability } = require('../../domain/availability');
+const { evaluateOpeningHours } = require('../../domain/openingHours');
 const Notifier = require('../notifications/notifier');
-
-function generatePickupCode() {
-  return crypto.randomInt(100000, 1000000).toString();
-}
-
-function generateAccessSecret() {
-  return crypto.randomBytes(24).toString('hex');
-}
-
-function secretsMatch(provided, expected) {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(String(provided));
-  const b = Buffer.from(String(expected));
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
-
-async function releaseReservedQuantity(facilityId, medicineId, qty) {
-  if (!qty || qty <= 0) return;
-  await Inventory.findOneAndUpdate(
-    { facility_id: facilityId, medicine_id: medicineId },
-    [
-      {
-        $set: {
-          reserved_quantity: {
-            $max: [0, { $subtract: [{ $ifNull: ['$reserved_quantity', 0] }, qty] }]
-          }
-        }
-      }
-    ],
-    { updatePipeline: true }
-  );
-}
-
-async function getStaffFacilityIds(userId) {
-  const facs = await Facility.find({ 'staff_members.user_id': userId }).select('id').lean();
-  return new Set(facs.map(f => f.id));
-}
+const {
+  generatePickupCode,
+  generateAccessSecret,
+  hashAccessSecret,
+  verifyAccessSecret,
+  getStaffFacilityIds,
+  releaseReservedQuantity,
+  findAlternativePharmacies,
+  formatReservationResponse,
+  getAutoConfirmFresh
+} = require('../../services/reservationService');
 
 const reservationsController = {
-  // Create a new reservation / hold atomically
+  // Create a new reservation / hold atomically with idempotency_key + closing-time cap
   async createReservation(req, res) {
     let lockedInventory = false;
     let lockedFacilityId = null;
@@ -50,9 +25,33 @@ const reservationsController = {
     let lockedQty = 0;
 
     try {
-      const { facility_id, medicine_id, quantity = 1, nickname, patient_nickname } = req.body;
-      const qty = Number(quantity);
+      const { facility_id, medicine_id, quantity = 1, nickname, patient_nickname, idempotency_key } = req.body || {};
+      const idempKey = typeof idempotency_key === 'string' && idempotency_key.trim()
+        ? idempotency_key.trim()
+        : (req.headers['idempotency-key'] ? String(req.headers['idempotency-key']).trim() : '');
 
+      if (!idempKey) {
+        return res.status(400).json({
+          error: { code: 'IDEMPOTENCY_KEY_REQUIRED', message: 'An idempotency_key is required to safely place a hold' }
+        });
+      }
+
+      // Check existing idempotent reservation first
+      const existingByKey = await Reservation.findOne({ idempotency_key: idempKey }).lean();
+      if (existingByKey) {
+        const [med, fac, inv] = await Promise.all([
+          Medicine.findOne({ id: existingByKey.medicine_id }).lean(),
+          Facility.findOne({ id: existingByKey.facility_id }).lean(),
+          Inventory.findOne({ facility_id: existingByKey.facility_id, medicine_id: existingByKey.medicine_id }).lean()
+        ]);
+        return res.status(200).json({
+          success: true,
+          idempotent_replay: true,
+          reservation: formatReservationResponse({ reservation: existingByKey, med, fac, inv })
+        });
+      }
+
+      const qty = Number(quantity);
       if (!facility_id || !medicine_id) {
         return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Facility ID and Medicine ID are required' } });
       }
@@ -70,12 +69,36 @@ const reservationsController = {
         return res.status(404).json({ error: { code: 'MEDICINE_NOT_FOUND', message: 'Medicine not found' } });
       }
 
-      // Single atomic conditional update: only reserve if inventory exists, is stocked, and available >= qty
+      const currentInv = await Inventory.findOne({ facility_id, medicine_id }).lean();
+      const now = new Date();
+      const availability = evaluateAvailability({ inventory: currentInv, facility: fac, requestedQuantity: qty, now });
+
+      if (availability.state !== 'reservable') {
+        const reasonToResponse = {
+          NO_INVENTORY_RECORD: [404, 'INVENTORY_NOT_FOUND', 'No inventory record exists for this medicine at this facility'],
+          OUT_OF_STOCK: [409, 'INSUFFICIENT_STOCK', 'Medicine is currently out of stock'],
+          INSUFFICIENT_STOCK: [409, 'INSUFFICIENT_STOCK', 'Insufficient available stock to place this hold'],
+          INCONSISTENT_STOCK: [409, 'INSUFFICIENT_STOCK', 'Stock count needs pharmacy confirmation before holding'],
+          QUANTITY_UNTRACKED: [409, 'INSUFFICIENT_STOCK', 'Exact unit count not verified by pharmacy'],
+          CLOSING_SOON: [409, 'CLOSING_SOON', 'Pharmacy closes within 60 minutes; holds are closed for today'],
+          PHARMACY_CLOSED: [409, 'PHARMACY_CLOSED', 'Pharmacy is currently closed'],
+          AGING_STOCK: [409, 'STOCK_NOT_FRESH', 'Stock verified over 24 hours ago cannot be held'],
+          STALE_STOCK: [409, 'STOCK_NOT_FRESH', 'Stale stock (>48h) cannot be held; call pharmacy first'],
+          UNVERIFIED_FRESHNESS: [409, 'STOCK_NOT_FRESH', 'Stock has not been physically verified recently']
+        };
+        const [httpStatus, code, message] = reasonToResponse[availability.reasonCode] || [409, 'INSUFFICIENT_STOCK', 'Cannot place hold right now'];
+        return res.status(httpStatus).json({ error: { code, message } });
+      }
+
+      const freshCutoff = new Date(now.getTime() - FRESHNESS.FRESH_MS);
+
+      // Single atomic conditional update strictly gated on last_verified_at < 24h & available >= qty
       const inv = await Inventory.findOneAndUpdate(
         {
           facility_id,
           medicine_id,
           status: { $in: ['in_stock', 'low'] },
+          last_verified_at: { $gte: freshCutoff },
           $expr: {
             $and: [
               { $ne: ['$quantity', null] },
@@ -83,19 +106,15 @@ const reservationsController = {
             ]
           }
         },
-        { $inc: { reserved_quantity: qty } },
-        { new: true }
+        { $inc: { reserved_quantity: qty, version: 1 } },
+        { returnDocument: 'after' }
       );
 
       if (!inv) {
-        const existingInv = await Inventory.findOne({ facility_id, medicine_id }).lean();
-        if (!existingInv) {
-          return res.status(404).json({ error: { code: 'INVENTORY_NOT_FOUND', message: 'No inventory record exists for this medicine at this facility' } });
-        }
         return res.status(409).json({
           error: {
             code: 'INSUFFICIENT_STOCK',
-            message: 'Insufficient available stock to place this hold'
+            message: 'Insufficient fresh available stock to place this hold'
           }
         });
       }
@@ -105,13 +124,24 @@ const reservationsController = {
       lockedMedicineId = medicine_id;
       lockedQty = qty;
 
+      const hoursInfo = evaluateOpeningHours(fac, now);
+      const maxHoldAt = new Date(now.getTime() + (RESERVATION.HOLD_HOURS || 4) * 3600000);
+      const holdExpiresAt = hoursInfo.closingAt && hoursInfo.closingAt < maxHoldAt
+        ? hoursInfo.closingAt
+        : maxHoldAt;
+
       const userId = req.user?.id || ('usr-guest-' + crypto.randomBytes(6).toString('hex'));
       const cleanNickname = (nickname || patient_nickname || '').toString().trim().slice(0, 40) || null;
-      const holdHours = RESERVATION.HOLD_HOURS || 4;
-      const now = new Date();
-      const holdExpiresAt = new Date(now.getTime() + holdHours * 3600000);
       const accessSecret = generateAccessSecret();
+      const accessSecretHash = hashAccessSecret(accessSecret);
       const resId = 'res-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex');
+
+      const autoConfirm = getAutoConfirmFresh();
+      const initialStatus = autoConfirm ? 'confirmed' : 'pending';
+      const statusHistory = [{ status: 'pending', at: now, by: 'system', reason: 'Hold requested' }];
+      if (autoConfirm) {
+        statusHistory.push({ status: 'confirmed', at: now, by: 'system', reason: 'Auto-confirmed fresh verified stock' });
+      }
 
       let reservation = null;
       let code = null;
@@ -121,64 +151,68 @@ const reservationsController = {
           reservation = await Reservation.create({
             id: resId,
             code,
-            access_secret: accessSecret,
+            idempotency_key: idempKey,
+            access_secret_hash: accessSecretHash,
             user_id: userId,
             patient_nickname: cleanNickname,
             facility_id,
             medicine_id,
             quantity: qty,
-            status: 'pending',
+            status: initialStatus,
+            status_history: statusHistory,
             hold_expires_at: holdExpiresAt,
-            created_at: now
+            created_at: now,
+            confirmed_at: autoConfirm ? now : null
           });
           break;
         } catch (createErr) {
-          if (createErr?.code === 11000 && attempt < 4) continue;
+          if (createErr?.code === 11000) {
+            if (createErr?.keyPattern?.idempotency_key || String(createErr.message).includes('idempotency_key')) {
+              await releaseReservedQuantity(lockedFacilityId, lockedMedicineId, lockedQty);
+              lockedInventory = false;
+              const dup = await Reservation.findOne({ idempotency_key: idempKey }).lean();
+              if (dup) {
+                return res.status(200).json({
+                  success: true,
+                  idempotent_replay: true,
+                  reservation: formatReservationResponse({ reservation: dup, med, fac, inv })
+                });
+              }
+            }
+            if (attempt < 4) continue;
+          }
           throw createErr;
         }
       }
 
       Notifier.send({
         userId,
-        type: 'RESERVATION_REQUESTED',
+        type: autoConfirm ? 'RESERVATION_CONFIRMED' : 'RESERVATION_REQUESTED',
         channel: 'sms',
         payload: {
-          title: 'Hold Requested',
-          message: `Your hold request for ${med.brand_name} at ${fac.name} has been placed. Pickup code: ${code}. Valid for ${holdHours} hours.`,
+          title: autoConfirm ? `Hold Confirmed! Pickup Code: ${code}` : 'Hold Requested',
+          message: `Your hold for ${med.brand_name} at ${fac.name} (code: ${code}) is valid until ${holdExpiresAt.toISOString()}.`,
           code,
           reservationId: resId
         }
       }).catch(() => {});
 
-      const resolvedPrice = inv.unit_price ?? med.price ?? null;
+      const secretLink = `/r/${reservation.id}#${accessSecret}`;
+      const formatted = formatReservationResponse({
+        reservation,
+        med,
+        fac,
+        inv,
+        extra: {
+          access_secret: accessSecret,
+          secret_link: secretLink
+        }
+      });
 
       return res.status(201).json({
         success: true,
-        reservation: {
-          id: reservation.id,
-          code: reservation.code,
-          pickup_code: reservation.code,
-          access_secret: accessSecret,
-          patient_nickname: cleanNickname,
-          facility_id,
-          facility_name: fac.name,
-          facility_address: fac.address,
-          facility_phone: fac.phone || '',
-          facility_type: fac.type,
-          latitude: fac.latitude,
-          longitude: fac.longitude,
-          medicine_id,
-          medicine_name: med.brand_name,
-          brand_name: med.brand_name,
-          generic_name: med.generic_name,
-          composition: med.composition || '',
-          price: resolvedPrice,
-          quantity: qty,
-          status: reservation.status,
-          hold_expires_at: holdExpiresAt.toISOString(),
-          expires_at: holdExpiresAt.toISOString(),
-          created_at: now.toISOString()
-        }
+        secret_link: secretLink,
+        reservation: formatted
       });
     } catch (err) {
       if (lockedInventory) {
@@ -194,39 +228,26 @@ const reservationsController = {
     try {
       const userId = req.user.id;
       const reservations = await Reservation.find({ user_id: userId })
+        .select('-access_secret_hash')
         .sort({ created_at: -1 })
         .lean();
 
       const medIds = [...new Set(reservations.map(r => r.medicine_id))];
       const facIds = [...new Set(reservations.map(r => r.facility_id))];
 
-      const medicines = await Medicine.find({ id: { $in: medIds } }).lean();
-      const facilities = await Facility.find({ id: { $in: facIds } }).lean();
+      const [medicines, facilities] = await Promise.all([
+        Medicine.find({ id: { $in: medIds } }).lean(),
+        Facility.find({ id: { $in: facIds } }).lean()
+      ]);
 
       const medMap = new Map(medicines.map(m => [m.id, m]));
       const facMap = new Map(facilities.map(f => [f.id, f]));
 
-      const results = reservations.map(r => {
-        const med = medMap.get(r.medicine_id) || {};
-        const fac = facMap.get(r.facility_id) || {};
-        const expDate = r.hold_expires_at ? new Date(r.hold_expires_at) : new Date(Date.now() + 4 * 3600000);
-
-        return {
-          ...r,
-          pickup_code: r.code,
-          hold_expires_at: expDate.toISOString(),
-          expires_at: expDate.toISOString(),
-          brand_name: med.brand_name || 'Medicine',
-          medicine_name: med.brand_name || 'Medicine',
-          generic_name: med.generic_name || '',
-          strength: med.strength || '',
-          facility_name: fac.name || 'Healthcare Facility',
-          facility_address: fac.address || '',
-          facility_phone: fac.phone || '',
-          latitude: fac.latitude,
-          longitude: fac.longitude
-        };
-      });
+      const results = reservations.map(r => formatReservationResponse({
+        reservation: r,
+        med: medMap.get(r.medicine_id),
+        fac: facMap.get(r.facility_id)
+      }));
 
       return res.json({ reservations: results });
     } catch (err) {
@@ -234,13 +255,17 @@ const reservationsController = {
     }
   },
 
-  // Get reservations for a facility (Staff view)
+  // Get reservations for a facility sorted by expiry soonest first (Staff view)
   async getFacilityReservations(req, res) {
     try {
       const facilityId = req.params.id;
-      const reservations = await Reservation.find({ facility_id: facilityId })
-        .select('-access_secret')
-        .sort({ created_at: -1 })
+      const statusFilter = req.query.status;
+      const query = { facility_id: facilityId };
+      if (statusFilter) query.status = statusFilter;
+
+      const reservations = await Reservation.find(query)
+        .select('-access_secret_hash')
+        .sort({ hold_expires_at: 1, created_at: -1 })
         .lean();
 
       const medIds = [...new Set(reservations.map(r => r.medicine_id))];
@@ -253,7 +278,9 @@ const reservationsController = {
           ...r,
           medicine_name: med.brand_name || 'Medicine',
           generic_name: med.generic_name || '',
-          strength: med.strength || ''
+          strength: med.strength || '',
+          form: med.form || 'tablet',
+          expires_at: r.hold_expires_at ? new Date(r.hold_expires_at).toISOString() : null
         };
       });
 
@@ -263,11 +290,58 @@ const reservationsController = {
     }
   },
 
-  // Confirm reservation (facility staff or admin only)
+  // Staff pickup code lookup scoped strictly to owning facility (rate-limited)
+  async lookupByCode(req, res) {
+    try {
+      const code = String(req.query.code || req.body?.code || '').trim();
+      const requestedFacilityId = req.params.id || req.body?.facility_id || req.query.facility_id;
+
+      if (!code || !/^\d{6}$/.test(code)) {
+        return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Valid 6-digit pickup code is required' } });
+      }
+
+      let allowedFacIds = null;
+      if (req.user.role !== 'admin') {
+        allowedFacIds = await getStaffFacilityIds(req.user.id);
+        if (allowedFacIds.size === 0) {
+          return res.status(403).json({ error: { code: 'FORBIDDEN_FACILITY', message: 'No managed facility assigned to this staff account' } });
+        }
+        if (requestedFacilityId && !allowedFacIds.has(requestedFacilityId)) {
+          return res.status(403).json({ error: { code: 'FORBIDDEN_FACILITY', message: 'You are not authorized to lookup holds for this facility' } });
+        }
+      }
+
+      const query = { code };
+      if (requestedFacilityId) {
+        query.facility_id = requestedFacilityId;
+      } else if (allowedFacIds) {
+        query.facility_id = { $in: [...allowedFacIds] };
+      }
+
+      const reservation = await Reservation.findOne(query).select('-access_secret_hash').lean();
+      if (!reservation) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No hold found at your facility for this pickup code' } });
+      }
+
+      const [med, fac, inv] = await Promise.all([
+        Medicine.findOne({ id: reservation.medicine_id }).lean(),
+        Facility.findOne({ id: reservation.facility_id }).lean(),
+        Inventory.findOne({ facility_id: reservation.facility_id, medicine_id: reservation.medicine_id }).lean()
+      ]);
+
+      return res.json({
+        reservation: formatReservationResponse({ reservation, med, fac, inv })
+      });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Confirm reservation (pending -> confirmed; NEVER extends hold_expires_at)
   async confirmReservation(req, res) {
     try {
       const { id } = req.params;
-      const reservation = await Reservation.findOne({ id });
+      const reservation = await Reservation.findOne({ id }).lean();
       if (!reservation) {
         return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Reservation not found' } });
       }
@@ -275,17 +349,27 @@ const reservationsController = {
       if (req.user.role !== 'admin') {
         const allowedFacIds = await getStaffFacilityIds(req.user.id);
         if (!allowedFacIds.has(reservation.facility_id)) {
-          return res.status(403).json({ error: { code: 'FACILITY_ACCESS_DENIED', message: 'You are not authorized to confirm this reservation' } });
+          return res.status(403).json({ error: { code: 'FORBIDDEN_FACILITY', message: 'You are not authorized to confirm this reservation' } });
         }
       }
 
+      const now = new Date();
       const updated = await Reservation.findOneAndUpdate(
         { id, status: 'pending' },
-        { $set: { status: 'confirmed', confirmed_at: new Date() } },
-        { new: true }
-      );
+        {
+          $set: { status: 'confirmed', confirmed_at: now },
+          $push: { status_history: { status: 'confirmed', at: now, by: req.user.id, reason: 'Staff confirmed hold' } }
+        },
+        { returnDocument: 'after' }
+      ).select('-access_secret_hash');
+
       if (!updated) {
-        return res.status(400).json({ error: { code: 'INVALID_STATUS', message: `Cannot confirm reservation in status '${reservation.status}'` } });
+        return res.status(409).json({
+          error: {
+            code: 'INVALID_STATE_TRANSITION',
+            message: `Cannot confirm reservation in status '${reservation.status}'`
+          }
+        });
       }
 
       const med = await Medicine.findOne({ id: updated.medicine_id }).lean();
@@ -297,7 +381,7 @@ const reservationsController = {
         channel: 'sms',
         payload: {
           title: `Hold Confirmed! Pickup Code: ${updated.code}`,
-          message: `Your hold for ${med?.brand_name || 'medicine'} at ${fac?.name || 'facility'} is confirmed! Please show Pickup Code: ${updated.code} upon arrival.`,
+          message: `Your hold for ${med?.brand_name || 'medicine'} at ${fac?.name || 'facility'} is confirmed! Show code: ${updated.code}.`,
           code: updated.code,
           reservationId: updated.id
         }
@@ -309,11 +393,11 @@ const reservationsController = {
     }
   },
 
-  // Reject reservation (facility staff or admin only, idempotent release)
+  // Reject reservation (pending|confirmed -> rejected; releases stock once & returns up to 3 alternative pharmacies)
   async rejectReservation(req, res) {
     try {
       const { id } = req.params;
-      const { reason = 'Stock depleted or reserved for emergency' } = req.body;
+      const { reason = 'Stock depleted or reserved for emergency' } = req.body || {};
 
       const reservation = await Reservation.findOne({ id }).lean();
       if (!reservation) {
@@ -323,22 +407,47 @@ const reservationsController = {
       if (req.user.role !== 'admin') {
         const allowedFacIds = await getStaffFacilityIds(req.user.id);
         if (!allowedFacIds.has(reservation.facility_id)) {
-          return res.status(403).json({ error: { code: 'FACILITY_ACCESS_DENIED', message: 'You are not authorized to reject this reservation' } });
+          return res.status(403).json({ error: { code: 'FORBIDDEN_FACILITY', message: 'You are not authorized to reject this reservation' } });
         }
       }
 
+      const now = new Date();
       const updated = await Reservation.findOneAndUpdate(
         { id, status: { $in: ['pending', 'confirmed'] } },
-        { $set: { status: 'rejected', reject_reason: reason } },
-        { new: true }
-      );
+        {
+          $set: { status: 'rejected', reject_reason: reason, rejected_at: now },
+          $push: { status_history: { status: 'rejected', at: now, by: req.user.id, reason } }
+        },
+        { returnDocument: 'after' }
+      ).select('-access_secret_hash');
+
       if (!updated) {
-        return res.status(400).json({ error: { code: 'INVALID_STATUS', message: `Reservation is already ${reservation.status}` } });
+        return res.status(409).json({
+          error: {
+            code: 'INVALID_STATE_TRANSITION',
+            message: `Cannot reject reservation in status '${reservation.status}'`
+          }
+        });
       }
 
       await releaseReservedQuantity(updated.facility_id, updated.medicine_id, updated.quantity);
 
-      return res.json({ success: true, message: 'Reservation rejected and hold quantity released' });
+      const currentFac = await Facility.findOne({ id: updated.facility_id }).lean();
+      const alternatives = await findAlternativePharmacies({
+        medicineId: updated.medicine_id,
+        excludeFacilityId: updated.facility_id,
+        userLat: currentFac?.latitude || 12.9298,
+        userLng: currentFac?.longitude || 77.5838,
+        quantity: updated.quantity,
+        limit: 3
+      });
+
+      return res.json({
+        success: true,
+        message: 'Reservation rejected and hold quantity released',
+        reservation: updated,
+        alternatives
+      });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
@@ -359,10 +468,10 @@ const reservationsController = {
       if (req.user.role !== 'admin') {
         allowedFacIds = await getStaffFacilityIds(req.user.id);
         if (allowedFacIds.size === 0) {
-          return res.status(403).json({ error: { code: 'FACILITY_ACCESS_DENIED', message: 'No managed facility assigned to this staff account' } });
+          return res.status(403).json({ error: { code: 'FORBIDDEN_FACILITY', message: 'No managed facility assigned to this staff account' } });
         }
         if (facility_id && !allowedFacIds.has(facility_id)) {
-          return res.status(403).json({ error: { code: 'FACILITY_ACCESS_DENIED', message: 'You are not authorized to dispense for this facility' } });
+          return res.status(403).json({ error: { code: 'FORBIDDEN_FACILITY', message: 'You are not authorized to dispense for this facility' } });
         }
       }
 
@@ -384,30 +493,34 @@ const reservationsController = {
         return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No matching reservation found for your facility with this pickup code' } });
       }
 
-      if (existing.status === 'collected') {
-        return res.status(400).json({ error: { code: 'ALREADY_COLLECTED', message: 'This hold pass has already been collected' } });
+      if (['collected', 'expired', 'cancelled', 'rejected'].includes(existing.status)) {
+        return res.status(409).json({
+          error: {
+            code: 'INVALID_STATE_TRANSITION',
+            message: `Cannot collect reservation in status '${existing.status}'`
+          }
+        });
       }
 
-      if (['expired', 'cancelled', 'rejected'].includes(existing.status)) {
-        return res.status(400).json({ error: { code: 'INVALID_STATUS', message: `Reservation is ${existing.status}` } });
-      }
-
-      if (existing.hold_expires_at && new Date(existing.hold_expires_at) <= new Date()) {
-        return res.status(400).json({ error: { code: 'RESERVATION_EXPIRED', message: 'This hold pass has expired' } });
+      const now = new Date();
+      if (existing.hold_expires_at && new Date(existing.hold_expires_at) <= now) {
+        return res.status(409).json({ error: { code: 'INVALID_STATE_TRANSITION', message: 'This hold pass has expired' } });
       }
 
       const collected = await Reservation.findOneAndUpdate(
         { id: existing.id, status: { $in: ['pending', 'confirmed'] } },
-        { $set: { status: 'collected', collected_at: new Date() } },
-        { new: true }
-      ).select('-access_secret');
+        {
+          $set: { status: 'collected', collected_at: now },
+          $push: { status_history: { status: 'collected', at: now, by: req.user.id, reason: 'Dispensed at counter' } }
+        },
+        { returnDocument: 'after' }
+      ).select('-access_secret_hash');
 
       if (!collected) {
-        return res.status(409).json({ error: { code: 'INVALID_STATUS', message: 'Reservation could not be collected (status changed)' } });
+        return res.status(409).json({ error: { code: 'INVALID_STATE_TRANSITION', message: 'Reservation could not be collected (status changed)' } });
       }
 
       // Reduce quantity and reserved_quantity together atomically
-      const now = new Date();
       await Inventory.findOneAndUpdate(
         { facility_id: collected.facility_id, medicine_id: collected.medicine_id },
         [
@@ -423,7 +536,11 @@ const reservationsController = {
                   { $max: [0, { $subtract: ['$quantity', collected.quantity] }] }
                 ]
               },
-              last_updated: now
+              last_updated: now,
+              last_verified_at: now,
+              verification_method: 'dispense',
+              verified_by: req.user.id,
+              version: { $add: [{ $ifNull: ['$version', 1] }, 1] }
             }
           },
           {
@@ -470,7 +587,7 @@ const reservationsController = {
     }
   },
 
-  // Cancel reservation (requires matching access_secret or owning authenticated user; idempotent release)
+  // Cancel reservation (verified against access_secret_hash or owning authenticated user; idempotent)
   async cancelReservation(req, res) {
     try {
       const { id } = req.params;
@@ -482,7 +599,7 @@ const reservationsController = {
       }
 
       const isOwner = req.user && req.user.id === existing.user_id;
-      const hasValidSecret = secretsMatch(providedSecret, existing.access_secret);
+      const hasValidSecret = verifyAccessSecret(providedSecret, existing.access_secret_hash);
       if (!isOwner && !hasValidSecret) {
         return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Valid reservation secret or owner authentication required' } });
       }
@@ -492,13 +609,22 @@ const reservationsController = {
       }
 
       if (!['pending', 'confirmed'].includes(existing.status)) {
-        return res.status(400).json({ error: { code: 'INVALID_STATUS', message: `Cannot cancel reservation in status '${existing.status}'` } });
+        return res.status(409).json({
+          error: {
+            code: 'INVALID_STATE_TRANSITION',
+            message: `Cannot cancel reservation in status '${existing.status}'`
+          }
+        });
       }
 
+      const now = new Date();
       const cancelled = await Reservation.findOneAndUpdate(
         { id, status: { $in: ['pending', 'confirmed'] } },
-        { $set: { status: 'cancelled' } },
-        { new: true }
+        {
+          $set: { status: 'cancelled', cancelled_at: now },
+          $push: { status_history: { status: 'cancelled', at: now, by: req.user?.id || 'guest', reason: 'Cancelled by patient' } }
+        },
+        { returnDocument: 'after' }
       );
 
       if (cancelled) {
@@ -511,7 +637,7 @@ const reservationsController = {
     }
   },
 
-  // View reservation (requires secret or owning user / managing staff / admin)
+  // View reservation (requires secret verified against hash, or owning user / managing staff / admin)
   async getReservationById(req, res) {
     try {
       const { id } = req.params;
@@ -529,14 +655,40 @@ const reservationsController = {
         const facIds = await getStaffFacilityIds(req.user.id);
         isStaff = facIds.has(reservation.facility_id);
       }
-      const hasValidSecret = secretsMatch(providedSecret, reservation.access_secret);
+      const hasValidSecret = verifyAccessSecret(providedSecret, reservation.access_secret_hash);
 
       if (!isOwner && !isAdmin && !isStaff && !hasValidSecret) {
         return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Valid reservation secret or authorization required' } });
       }
 
-      const { access_secret: _hidden, ...safeReservation } = reservation;
-      return res.json({ reservation: safeReservation });
+      const [med, fac, inv] = await Promise.all([
+        Medicine.findOne({ id: reservation.medicine_id }).lean(),
+        Facility.findOne({ id: reservation.facility_id }).lean(),
+        Inventory.findOne({ facility_id: reservation.facility_id, medicine_id: reservation.medicine_id }).lean()
+      ]);
+
+      let alternatives = [];
+      if (['rejected', 'expired'].includes(reservation.status)) {
+        alternatives = await findAlternativePharmacies({
+          medicineId: reservation.medicine_id,
+          excludeFacilityId: reservation.facility_id,
+          userLat: fac?.latitude || 12.9298,
+          userLng: fac?.longitude || 77.5838,
+          quantity: reservation.quantity,
+          limit: 3
+        });
+      }
+
+      const { access_secret_hash: _hiddenHash, access_secret: _hiddenPlain, ...cleanDoc } = reservation;
+      return res.json({
+        reservation: formatReservationResponse({
+          reservation: cleanDoc,
+          med,
+          fac,
+          inv,
+          extra: alternatives.length > 0 ? { alternatives } : {}
+        })
+      });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }

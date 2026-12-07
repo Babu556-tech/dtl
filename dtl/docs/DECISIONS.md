@@ -25,6 +25,27 @@
 - **Choice:** Option 2.
 - **Reason:** Matches frozen MVP instructions and preserves reversibility without cluttering patient/staff flows.
 
+### DEC-004: Concurrency Control — Single-Document Conditional Updates vs Multi-Document Replica-Set Transactions
+- **Options:**
+  1. Require MongoDB replica-set initialization and wrap reservation create/collect/cancel/reject in Mongoose `ClientSession` transactions.
+  2. Use single-document conditional `Inventory.findOneAndUpdate` + unique `idempotency_key` index + compensating rollback + periodic `jobs/reconciler.js` drift audit.
+- **Choice:** Option 2 for local standalone MVP (documenting Option 1 as production path).
+- **Reason:** Standalone `mongod` on `127.0.0.1:27017` has no replica set enabled; conditional atomic document updates guarantee last-unit safety while reconciliation detects/repairs edge crashes. Production clusters with replica sets can wrap the same operations in a MongoDB session transaction.
+
+### DEC-005: Response Envelope With Non-Breaking Top-Level Compatibility
+- **Options:**
+  1. Immediately return only `{ success: true, data }` breaking all existing client calls until Phase 7.
+  2. Use `envelopeMiddleware` to output `{ success: true, message?, data, ...compatKeys }` on 2xx and `{ success: false, error: { code, message } }` on 4xx/5xx.
+- **Choice:** Option 2.
+- **Reason:** Satisfies canonical envelope structure cleanly while letting existing routes and tests migrate incrementally without breakage.
+
+### DEC-006: Hashing Guest Reservation Secret (`SHA-256`) & Fixed-Window Rate Limiter
+- **Options:**
+  1. Store plaintext `access_secret` or hash with `scrypt` (expensive per query).
+  2. Generate 192-bit random `crypto.randomBytes(24)` secret, store SHA-256 hex digest in `access_secret_hash`, compare with `crypto.timingSafeEqual`, and return the secret once in `/r/:id#secret`. Pair pickup-code lookup with an in-memory fixed-window rate limiter (`rateLimit.js`, zero new npm packages).
+- **Choice:** Option 2.
+- **Reason:** 192 bits of entropy has zero brute-force feasibility under SHA-256 (`timingSafeEqual`), prevents leaked DB snapshots from exposing active holds, and avoids external Redis/rate-limit dependencies.
+
 ---
 
 ## Deviations

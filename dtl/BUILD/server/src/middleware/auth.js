@@ -78,7 +78,7 @@ async function requireFacilityStaff(req, res, next) {
 
   if (!facility) {
     return res.status(403).json({
-      error: { code: 'FACILITY_ACCESS_DENIED', message: 'You are not authorized to manage this facility' }
+      error: { code: 'FORBIDDEN_FACILITY', message: 'You are not authorized to manage this facility' }
     });
   }
 

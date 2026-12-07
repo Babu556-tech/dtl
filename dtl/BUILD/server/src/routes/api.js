@@ -10,7 +10,10 @@ const trustController = require('../modules/trust/trustController');
 const adminController = require('../modules/admin/adminController');
 
 const { authenticate, optionalAuth, requireRole, requireFacilityStaff } = require('../middleware/auth');
-const { ENABLE_DIAGNOSTICS } = require('../config/constants');
+const { createRateLimiter } = require('../middleware/rateLimit');
+const { ENABLE_DIAGNOSTICS, IS_DEMO_MODE } = require('../config/constants');
+
+const lookupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15 });
 
 function requireDiagnosticsEnabled(req, res, next) {
   if (!ENABLE_DIAGNOSTICS) {
@@ -36,7 +39,15 @@ router.get('/health', (req, res) => {
     status: 'ok',
     service: 'Medicine Availability Platform API',
     version: '1.0.0',
+    demo_mode: IS_DEMO_MODE,
     timestamp: new Date().toISOString()
+  });
+});
+
+router.get('/meta', (req, res) => {
+  res.json({
+    demo_mode: IS_DEMO_MODE,
+    diagnostics_enabled: ENABLE_DIAGNOSTICS
   });
 });
 
@@ -121,6 +132,9 @@ router.post('/reservations/:id/cancel', optionalAuth, reservationsController.can
 
 // Facility-side reservations
 router.get('/facilities/:id/reservations', authenticate, requireFacilityStaff, reservationsController.getFacilityReservations);
+router.get('/facilities/:id/reservations/lookup', authenticate, requireFacilityStaff, lookupRateLimiter, reservationsController.lookupByCode);
+router.post('/reservations/lookup', authenticate, lookupRateLimiter, reservationsController.lookupByCode);
+router.post('/reservations/code/collect', authenticate, lookupRateLimiter, reservationsController.collectReservation);
 router.post('/reservations/:id/confirm', authenticate, reservationsController.confirmReservation);
 router.post('/reservations/:id/reject', authenticate, reservationsController.rejectReservation);
 router.post('/reservations/:id/collect', authenticate, reservationsController.collectReservation);

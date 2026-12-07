@@ -1,32 +1,7 @@
-const { Medicine, Facility, Inventory, Service, FacilityService, GenericGroup, haversineDistance } = require('../../db/mongo');
+const crypto = require('crypto');
+const { Medicine, Facility, Inventory, Service, FacilityService, GenericGroup, SearchEvent, haversineDistance } = require('../../db/mongo');
 const { FRESHNESS, RANKING_WEIGHTS } = require('../../config/constants');
-
-function calculateFreshness(lastUpdated) {
-  if (!lastUpdated) return { state: 'unknown', label: 'Unknown', ageHours: null };
-  const diffMs = Date.now() - new Date(lastUpdated).getTime();
-  const ageHours = Math.max(0, Math.round(diffMs / 3600000));
-
-  if (diffMs < FRESHNESS.FRESH_MS) {
-    return {
-      state: 'fresh',
-      label: ageHours === 0 ? 'Fresh (<1h ago)' : `Fresh (${ageHours}h ago)`,
-      ageHours
-    };
-  } else if (diffMs <= FRESHNESS.AGING_MS) {
-    return {
-      state: 'aging',
-      label: `Aging (${ageHours}h ago)`,
-      ageHours
-    };
-  } else {
-    const days = Math.max(2, Math.floor(ageHours / 24));
-    return {
-      state: 'stale',
-      label: `Stale (>48h • ${days}d ago)`,
-      ageHours
-    };
-  }
-}
+const { calculateFreshness, evaluateAvailability } = require('../../domain/availability');
 
 function formatQuantityHint(quantity, status) {
   if (status === 'out_of_stock') return '0';
@@ -216,7 +191,8 @@ const searchController = {
 
         medsWithResults.add(medicine.id);
         const distanceKm = haversineDistance(userLat, userLng, facility.latitude, facility.longitude);
-        const freshness = calculateFreshness(item.last_updated);
+        const availability = evaluateAvailability({ inventory: item, facility, requestedQuantity: 1 });
+        const freshness = { state: availability.freshness, label: availability.freshnessLabel, ageHours: availability.ageHours };
 
         // Compute 4-Factor Ranking Score (stale stock never gets a reliability boost or outranks fresh stock)
         const normDistance = Math.max(0, 1 - Math.min(distanceKm, 25) / 25);
@@ -291,14 +267,21 @@ const searchController = {
           reserved_quantity: item.reserved_quantity,
           freshness: freshness.state,
           freshness_label: freshness.label,
+          availability_state: availability.state,
+          availability_reason: availability.reasonCode,
+          available_quantity: availability.availableQuantity,
+          is_open: availability.isOpen,
+          closing_at: availability.closingAt ? availability.closingAt.toISOString() : null,
+          today_hours: availability.todayHoursLabel,
           is_stale: freshness.state === 'stale',
           age_hours: freshness.ageHours,
           last_updated: item.last_updated,
+          last_verified_at: item.last_verified_at || null,
           distance_km: parseFloat(distanceKm.toFixed(2)),
           composite_score: parseFloat(totalScore.toFixed(3)),
           alternatives_count: countAlternativesForMed(medicine, facility.id),
-          reservation_allowed: item.status !== 'out_of_stock',
-          can_reserve: item.status !== 'out_of_stock'
+          reservation_allowed: availability.state === 'reservable',
+          can_reserve: availability.state === 'reservable'
         });
       }
 
@@ -350,6 +333,20 @@ const searchController = {
 
       // Sort by composite ranking score descending
       results.sort((a, b) => b.composite_score - a.composite_score);
+
+      if (q) {
+        const lang = ['en', 'kn', 'hi'].includes(req.query.lang) ? req.query.lang : 'en';
+        SearchEvent.create({
+          id: 'se-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'),
+          normalized_query: q.toLowerCase().replace(/\s+/g, ' ').trim(),
+          raw_query_redacted: q,
+          result_count: results.length,
+          selected_medicine: req.query.medicine_id || null,
+          is_symptom_intent: false,
+          language: lang,
+          timestamp: new Date()
+        }).catch(() => {});
+      }
 
       return res.json({
         meta: {

@@ -50,3 +50,4 @@ seedAdmin().catch((err) => {
   console.error('[SEED_ADMIN] Failed:', err);
   process.exit(1);
 });
+

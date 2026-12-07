@@ -29,3 +29,4 @@
   - Participant signs in with username + password on **Pharmacy & Hospital Portal**.
   - Participant verifies valid code (stock updates) and observes rejection of invalid code.
   - Participant opens **Excel / CSV Import** and inspects the row validation preview before committing.
+

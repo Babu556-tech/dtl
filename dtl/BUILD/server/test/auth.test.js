@@ -72,7 +72,23 @@ test('staff registration creates a pending facility and rejects admin self-regis
   const body = await res.json();
   assert.equal(body.error.code, 'FORBIDDEN_ROLE');
 
-  // Register actual staff account
+  // Staff registration without phone/opening_hours is rejected
+  const missingFieldsRes = await fetch(`${baseUrl}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: `${staffUsername}_bad`,
+      password: staffPassword,
+      role: 'staff',
+      facilityName: 'No Phone Pharmacy'
+    })
+  });
+  assert.equal(missingFieldsRes.status, 400);
+  const missingBody = await missingFieldsRes.json();
+  assert.equal(missingBody.success, false);
+  assert.equal(missingBody.error.code, 'INVALID_INPUT');
+
+  // Register actual staff account with required facilityPhone and opening_hours
   const staffRes = await fetch(`${baseUrl}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -84,6 +100,8 @@ test('staff registration creates a pending facility and rejects admin self-regis
       facilityName: `P0 Verified Pending Pharmacy ${suffix}`,
       facilityType: 'private_pharmacy',
       facilityAddress: 'Jayanagar, Bengaluru',
+      facilityPhone: '+919845000111',
+      opening_hours: { is_24x7: true, timezone: 'Asia/Kolkata' },
       facilityLat: 12.93,
       facilityLng: 77.58
     })

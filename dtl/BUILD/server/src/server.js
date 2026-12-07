@@ -4,6 +4,7 @@ const path = require('path');
 const { PORT } = require('./config/constants');
 const { connectDB } = require('./db/mongo');
 const apiRoutes = require('./routes/api');
+const { envelopeMiddleware } = require('./middleware/envelope');
 const { startSweeperJob } = require('./jobs/sweeper');
 
 const app = express();
@@ -30,9 +31,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// API Routes (versioned under /api/v1 and /api)
-app.use('/api/v1', apiRoutes);
-app.use('/api', apiRoutes);
+// API Routes (versioned under /api/v1 and /api) with response envelope
+app.use('/api/v1', envelopeMiddleware, apiRoutes);
+app.use('/api', envelopeMiddleware, apiRoutes);
 
 // In production, serve static React frontend build
 const clientBuildPath = path.resolve(__dirname, '../../client/dist');
@@ -65,6 +66,7 @@ app.use((err, req, res, next) => {
   console.error('[SERVER ERROR]', err);
   const status = err.status || 500;
   res.status(status).json({
+    success: false,
     error: {
       code: err.code || 'INTERNAL_SERVER_ERROR',
       message: err.message || 'An unexpected error occurred'
