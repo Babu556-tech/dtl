@@ -1,32 +1,32 @@
-# Real-User Validation Task Script (Swasthya MVP)
+# Real-User Validation Task Script (Swasthya 2.0)
 
-> **Instructions for Facilitator:** Read the scenario prompt aloud without guiding the participant to specific buttons. Record task completion, hesitation, errors, and quotes in `OBSERVATION_LOG.md`. Leave no leading hints.
+> **Instructions for Facilitator:** Read the scenario prompt aloud without guiding the participant to specific buttons. Record task completion, hesitation, errors, and verbatim quotes in [OBSERVATION_LOG.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/validation/OBSERVATION_LOG.md). Leave participant rows blank until real sessions run.
 
 ---
 
-## Task 1 — Check Freshness & Find Reliable Stock (Patient)
-- **Scenario:** "You have a high fever and need **Dolo 650** (Paracetamol) quickly. Use the app to find a nearby store where you can trust the medicine is actually in stock right now."
+## Task 1 — Check Freshness & Compare Pharmacies (Patient, English)
+- **Scenario:** "You need **Dolo 650** (Paracetamol) today. Without logging in, find a nearby pharmacy where you can trust it is verified fresh right now, compare two pharmacies, and check the opening hours."
 - **Success Criteria:**
-  - Participant enters `dolo` (or `paracetamol`) without logging in.
-  - Participant identifies a **Fresh (`<24h`)** listing over an **Aging (`24-48h`)** or **Stale (`>48h`)** listing and notes the exact update time / caution on stale stock.
+  - Searches `dolo 650` or `paracetamol` without login and selects strength `650mg`.
+  - Distinguishes **Fresh (`<24h`)** stock from **Aging (`24–48h`)** or **Stale (`>48h`)** stock and notes the exact verification timestamp.
+  - Compares up to 3 pharmacies side-by-side (`Compare`).
 
-## Task 2 — Handle Out-of-Stock & Discover Generic Alternative (Patient)
-- **Scenario:** "Your doctor prescribed **Azithral 500**, and Sri Balaji Chemist shows it is out of stock. Find an affordable equivalent and reserve 1 strip for pickup."
+## Task 2 — Bilingual Search & Generic Substitute Discovery (Patient, Kannada or Hindi)
+- **Scenario (Kannada / Hindi):** "ಕನ್ನಡ (ಅಥವಾ हिंदी) ಭಾಷೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಿ. **Azithral 500** ಸ್ಟಾಕ್ ಮುಗಿದಿದ್ದರೆ, ಅದೇ ರಾಸಾಯನಿಕ ಸಂಯೋಜನೆಯ **Jan Aushadhi** ಪರ್ಯಾಯವನ್ನು ಹುಡುಕಿ 1 ಸ್ಟ್ರಿಪ್ ಹೋಲ್ಡ್ ಮಾಡಿ. (Or in Hindi: हिंदी चुनें, Azithral 500 खत्म होने पर समान सॉल्ट वाला जन औषधि विकल्प खोजें और 4 घंटे का होल्ड पास बुक करें।)"
 - **Success Criteria:**
-  - Participant opens **See Generic Substitutes** on `Azithral 500`.
-  - Participant selects a **Jan Aushadhi** or nearby stocked alternative and clicks **Reserve**.
-  - Participant locks a **4-hour hold pass** (optional nickname only) and locates the 6-digit pickup code.
+  - Switches language using the navbar selector and verifies UI labels update cleanly while medicine compositions remain intact.
+  - Opens **Generic Substitutes**, reads the pharmacist verification note, selects a fresh Jan Aushadhi equivalent, and confirms a hold (optional nickname only).
+  - Locates the 6-digit pickup code, collect-by time against closing time, and private `/r/:id#secret` link.
 
-## Task 3 — Language Switch, Hold Management & Reporting (Patient)
-- **Scenario:** "Switch the app to **Kannada** (or **Hindi**), check your active hold pass, cancel one hold or report an inaccurate stock listing if a shop did not have what was listed."
+## Task 3 — Symptom Intent Guidance & Hold Cancel (Patient)
+- **Scenario:** "Search **`fever`** (or **`ಜ್ವರ`** / **`बुखार`**) to see what the platform tells you, then open **My Reservations** and cancel one test hold."
 - **Success Criteria:**
-  - Participant switches language from the top-right selector and navigates **My Passes**.
-  - Participant locates **Cancel Hold** or submits a stock **Report** / **Verify Stock** feedback on a listing.
+  - Observes `"Ask your pharmacist"` category guidance (zero auto-recommended brands).
+  - Opens **My Passes** / **My Reservations**, observes countdown, and cancels a hold cleanly.
 
-## Task 4 — Dispense & Update Weekly Stock (Pharmacy Staff)
-- **Scenario:** "You are the pharmacist at Sri Balaji Chemist (`staff` account). Verify a customer's 6-digit pickup code (`822617` or the code from Task 2), reject an invalid code (`000000`), and preview a weekly Excel/CSV stock sheet before importing."
+## Task 4 — Staff Stock Update Workspace, Pickup Lookup & Import (Pharmacist)
+- **Scenario:** "Sign in as demo pharmacist (`staff` / `password123`). Review stale items at the top of the **Stock Update Workspace**, mark unchanged items with **Verify unchanged**, change one quantity, submit all in one batch, verify a 6-digit pickup code (`822617`), and preview a CSV sheet with the physical verification checkbox."
 - **Success Criteria:**
-  - Participant signs in with username + password on **Pharmacy & Hospital Portal**.
-  - Participant verifies valid code (stock updates) and observes rejection of invalid code.
-  - Participant opens **Excel / CSV Import** and inspects the row validation preview before committing.
-
+  - Stages unchanged + edited rows and submits in one batch.
+  - Looks up `822617`, confirms/collects cleanly.
+  - Previews CSV upload and notes the `"I physically verified these quantities"` checkbox requirement.

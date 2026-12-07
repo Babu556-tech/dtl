@@ -29,3 +29,4 @@ function createRateLimiter({ windowMs = 60 * 1000, max = 12, keyGenerator } = {}
 }
 
 module.exports = { createRateLimiter };
+

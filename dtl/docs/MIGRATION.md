@@ -11,3 +11,4 @@ Executes [migrate-v2.js](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/BUILD/server/
 Executes [rollback-v2.js](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/BUILD/server/src/db/rollback-v2.js):
 - Removes v2-only fields (`last_verified_at`, `verification_method`, `verified_by`, `version`, `opening_hours`, `null` `idempotency_key`) cleanly while preserving all core facilities, inventories, medicines, and reservations.
 - **Irreversibility Note:** Plaintext `access_secret` values removed during v2 migration cannot be regenerated from SHA-256 hashes; rollback does not restore plaintext secrets on old reservations.
+

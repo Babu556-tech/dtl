@@ -32,3 +32,4 @@ export function getTranslatedErrorMessage(err, t = {}) {
   }
   return err?.message || t.err_generic || 'Something went wrong. Please try again.';
 }
+

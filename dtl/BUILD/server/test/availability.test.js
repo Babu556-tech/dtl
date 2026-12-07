@@ -171,3 +171,4 @@ test('fresh open stock with sufficient units is reservable and opening_hours val
   assert.equal(validateOpeningHoursInput(regularFacility.opening_hours).valid, true);
   assert.equal(calculateFreshness(null, monday2pmIST).state, 'unknown');
 });
+

@@ -107,3 +107,4 @@ All `/api/v1/*` responses follow a deterministic envelope:
 
 ### Diagnostics (Disabled by Flag `ENABLE_DIAGNOSTICS=false`)
 - `GET /search/services`, `GET/POST/PUT /facilities/:id/services*` -> returns `404 FEATURE_DISABLED` when flag is false.
+

@@ -63,3 +63,4 @@
 2. **Client-Only `api.js` Port Fallback & Unused Legacy Views:** `LandingPageView.jsx`, `AuthModal.jsx`, and `DesignThinkingPhase4Modal.jsx` remain in the repo unmounted; `oxlint` reports pre-existing unused-import/hook warnings (exit code `0`, zero errors).
 3. **Notification Delivery Is Console-Logged Only:** `Notifier.send` persists `Notification` records in MongoDB and logs simulated SMS payloads to stdout (no external SMS gateway configured).
 4. **Live Desktop & Mobile Browser Rendering Not Executed Automatically:** Chrome remote debugging (`DevToolsActivePort`) is not active in this environment, so `DEMO_PATH.md` was verified end-to-end against the Express + MongoDB API (`reservations.test.js`, `trust.test.js`, and clean-seed API walkthrough) plus `vite build` / `oxlint`, while live desktop (`1280×800`) and mobile (`375×812`) click-through in Chrome remains for manual browser inspection.
+

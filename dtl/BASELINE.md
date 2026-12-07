@@ -74,3 +74,4 @@
 - **Phase 4:** Wire `FeedbackModal`, `ReportModal`, and `AdminView` (without Clerk), ensure stale records never appear fresh regardless of reliability score, enforce admin facility verification (`verified` only in patient search).
 - **Phase 5:** Update demo seed with fresh/aging/stale demo records clearly labeled `"demo data"`, verify `en`/`kn`/`hi` key parity on demo path, polish loading/empty/error states, write `DEMO_PATH.md` and verify desktop + mobile.
 - **Phase 6:** Create `docs/validation/` (task script, empty observation log template, before/after screenshot folder) and `CHANGES.md`.
+

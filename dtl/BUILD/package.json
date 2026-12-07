@@ -1,7 +1,7 @@
 {
   "name": "medicine-availability-platform",
   "version": "1.0.0",
-  "description": "Public Healthcare Medicine & Diagnostic Availability Platform - Real-time verified availability, generic alternatives, reservations and trust engine.",
+  "description": "Public Healthcare Medicine Availability Coordination Platform - Freshness, Atomic Holds, Generic Alternatives & Trust Engine.",
   "main": "server/src/server.js",
   "scripts": {
     "start": "node server/src/server.js",
@@ -10,26 +10,32 @@
     "client": "npm run dev --prefix client",
     "build:client": "npm run build --prefix client",
     "build": "npm run build:client",
+    "lint": "npm run lint --prefix client",
     "clean:data": "node server/src/db/clean-demo-data.js",
     "migrate": "node server/src/db/migrate-v2.js",
     "migrate:rollback": "node server/src/db/rollback-v2.js",
-    "seed": "node server/src/db/mongo-seed.js",
+    "demo:seed": "node server/src/db/demo-seed.js",
+    "demo:reset": "node server/src/db/demo-reset.js",
+    "demo:reseed": "node server/src/db/demo-reset.js && node server/src/db/demo-seed.js",
+    "demo:server": "node -e \"process.env.DEMO_MODE='true'; process.env.MONGODB_URI=process.env.DEMO_MONGODB_URI||'mongodb://127.0.0.1:27017/medicine_platform_demo'; require('./server/src/server.js').start();\"",
+    "seed": "node server/src/db/demo-seed.js",
     "seed:admin": "node server/src/db/seed-admin.js",
-    "test:api": "node server/src/test-api.js"
+    "test": "node --test server/test/availability.test.js server/test/auth.test.js server/test/reservations.test.js server/test/domain-core.test.js server/test/trust.test.js server/test/search-alternatives.test.js server/test/retention-i18n.test.js",
+    "test:i18n": "node server/test/check-i18n.mjs",
+    "test:e2e": "node server/test/e2e-patient.playwright.mjs && node server/test/e2e-staff.playwright.mjs && node server/test/e2e-admin.playwright.mjs && node server/test/e2e-quality-axe.playwright.mjs"
   },
   "keywords": [
     "healthcare",
     "medicine-availability",
     "jan-aushadhi",
     "phc",
-    "postgis",
     "pwa",
     "trust-engine"
   ],
   "author": "Design Thinking Lab",
   "license": "ISC",
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.1",
-    "playwright": "^1.65.2"
+    "@axe-core/playwright": "^4.11.1",
+    "playwright": "^1.59.1"
   }
 }

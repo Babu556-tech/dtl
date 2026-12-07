@@ -1,6 +1,7 @@
 const { Reservation, Inventory, Medicine, Facility } = require('../db/mongo');
 const Notifier = require('../modules/notifications/notifier');
 const { runReconciliation } = require('./reconciler');
+const { runRetentionSweep } = require('./retention');
 
 async function runSweep() {
   const now = new Date();
@@ -74,13 +75,16 @@ async function runSweep() {
 }
 
 function startSweeperJob() {
-  console.log('[SWEEPER] Starting background reservation & reconciliation job (interval: 60s)');
+  console.log('[SWEEPER] Starting background reservation, reconciliation & retention jobs (interval: 60s)');
   runSweep();
   const sweepTimer = setInterval(runSweep, 60000);
   const reconcileTimer = setInterval(() => {
     runReconciliation({ autoFix: false }).catch(() => {});
   }, 5 * 60000);
-  return { sweepTimer, reconcileTimer };
+  const retentionTimer = setInterval(() => {
+    runRetentionSweep().catch(() => {});
+  }, 24 * 3600000);
+  return { sweepTimer, reconcileTimer, retentionTimer };
 }
 
 module.exports = {

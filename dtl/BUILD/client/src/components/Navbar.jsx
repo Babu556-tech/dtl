@@ -53,7 +53,7 @@ export default function Navbar({
             <div style={{ fontSize: '18px', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px', lineHeight: 1.1 }}>
               {t?.brand_name || 'Swasthya'}
             </div>
-            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 500 }}>
+            <div style={{ fontSize: '11px', color: '#475569', fontWeight: 500 }}>
               {t?.brand_sub || 'Hospital & Pharmacy Availability'}
             </div>
           </div>
@@ -79,7 +79,7 @@ export default function Navbar({
               borderRadius: '8px',
               border: 'none',
               background: currentRole === 'patient' || currentRole === 'landing' ? '#ffffff' : 'transparent',
-              color: currentRole === 'patient' || currentRole === 'landing' ? '#0f766e' : '#64748b',
+              color: currentRole === 'patient' || currentRole === 'landing' ? '#0f766e' : '#475569',
               fontWeight: currentRole === 'patient' || currentRole === 'landing' ? 700 : 500,
               fontSize: '13px',
               cursor: 'pointer',
@@ -101,7 +101,7 @@ export default function Navbar({
               borderRadius: '8px',
               border: 'none',
               background: currentRole === 'facility' ? '#ffffff' : 'transparent',
-              color: currentRole === 'facility' ? '#0f766e' : '#64748b',
+              color: currentRole === 'facility' ? '#0f766e' : '#475569',
               fontWeight: currentRole === 'facility' ? 700 : 500,
               fontSize: '13px',
               cursor: 'pointer',
@@ -123,7 +123,7 @@ export default function Navbar({
               borderRadius: '8px',
               border: 'none',
               background: currentRole === 'holds' ? '#ffffff' : 'transparent',
-              color: currentRole === 'holds' ? '#0f766e' : '#64748b',
+              color: currentRole === 'holds' ? '#0f766e' : '#475569',
               fontWeight: currentRole === 'holds' ? 700 : 500,
               fontSize: '13px',
               cursor: 'pointer',
@@ -146,7 +146,7 @@ export default function Navbar({
                 borderRadius: '8px',
                 border: 'none',
                 background: currentRole === 'admin' ? '#ffffff' : 'transparent',
-                color: currentRole === 'admin' ? '#0284c7' : '#64748b',
+                color: currentRole === 'admin' ? '#0284c7' : '#475569',
                 fontWeight: currentRole === 'admin' ? 700 : 500,
                 fontSize: '13px',
                 cursor: 'pointer',
@@ -173,6 +173,7 @@ export default function Navbar({
           }}>
             <Globe size={13} color="#0f766e" />
             <select
+              aria-label="Select Language"
               value={currentLang}
               onChange={(e) => onSelectLang(e.target.value)}
               style={{
@@ -198,7 +199,7 @@ export default function Navbar({
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>
                   {activeUser.name || activeUser.username}
                 </span>
-                <span style={{ fontSize: '10px', color: '#64748b', textTransform: 'capitalize' }}>
+                <span style={{ fontSize: '10px', color: '#475569', textTransform: 'capitalize' }}>
                   {activeUser.role === 'staff' ? (t?.role_pharmacist || 'Pharmacist') : (t?.role_citizen || 'Citizen')}
                 </span>
               </div>

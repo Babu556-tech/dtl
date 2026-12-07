@@ -192,3 +192,4 @@ export default function CompareModal({ items = [], onClose, onReserve }) {
     </div>
   );
 }
+

@@ -331,3 +331,4 @@ test('two-stage sort supports freshest/nearest/cheapest while enforcing stale-da
   const retailFreshIdx = cheapestRes.results.findIndex(r => r.facility?.id === facFreshId);
   assert.ok(janIdx < retailFreshIdx, 'Cheapest Jan Aushadhi ₹10 must sort before retail ₹30');
 });
+

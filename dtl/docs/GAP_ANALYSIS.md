@@ -62,3 +62,4 @@
    - Current `vite build` output (`dist/assets/index-*.js`) is **`1,011.64 kB` (`305.37 kB` gzipped)** because `MapComponent.jsx` eagerly imports `leaflet`/`react-leaflet` and `ExcelUploadModal.jsx` eagerly imports `xlsx`, and `App.jsx` eagerly imports `FacilityView` / `AdminView`. Swasthya 2.0 requires lazy-loading `xlsx`, `leaflet`, and staff/admin routes to bring initial patient JS **under `200 kB` gzipped**.
 5. **Test Suite Environment Notes:**
    - Playwright and `@axe-core/playwright` are not yet installed in `BUILD` (`npx playwright --version` failed). Edge (`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`) exists on host; Chromium/Playwright should be installed cleanly in Phase 3 for headless viewport verification.
+
