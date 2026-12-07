@@ -311,7 +311,7 @@ test('reconciler detects and repairs orphan reserved_quantity, SearchEvent logs,
   // Search logs a SearchEvent without PII
   const sRes = await fetch(`${baseUrl}/search/medicines?q=DomainMed-${suffix}&lang=en`);
   assert.equal(sRes.status, 200);
-  const ev = await SearchEvent.findOne({ normalized_query: `domainmed-${suffix}`.toLowerCase() }).lean();
+  const ev = await SearchEvent.findOne({ normalized_query: `domainmed ${suffix}`.toLowerCase() }).lean();
   assert.ok(ev);
   assert.equal(ev.language, 'en');
 

@@ -31,6 +31,56 @@ async function recomputeReliabilityScore(facilityId) {
   }
 }
 
+/**
+ * Compute patient-facing reliability tier + sample size summary for a list of facilities.
+ * Tiers: <3 samples => 'insufficient', 3-9 => 'limited', >=10 => 'established'.
+ */
+async function getReliabilitySummaries(facilities) {
+  const facIds = facilities.map(f => f.id);
+  const [fbAgg, repAgg] = await Promise.all([
+    Feedback.aggregate([
+      { $match: { facility_id: { $in: facIds } } },
+      { $group: { _id: '$facility_id', total: { $sum: 1 }, availableCount: { $sum: { $cond: ['$was_available', 1, 0] } } } }
+    ]),
+    Report.aggregate([
+      { $match: { facility_id: { $in: facIds } } },
+      { $group: { _id: '$facility_id', totalReports: { $sum: 1 }, openReports: { $sum: { $cond: [{ $eq: ['$status', 'open'] }, 1, 0] } } } }
+    ])
+  ]);
+
+  const fbMap = new Map(fbAgg.map(r => [r._id, r]));
+  const repMap = new Map(repAgg.map(r => [r._id, r]));
+  const result = new Map();
+
+  for (const f of facilities) {
+    const fb = fbMap.get(f.id) || { total: 0, availableCount: 0 };
+    const rep = repMap.get(f.id) || { totalReports: 0, openReports: 0 };
+    const sampleCount = fb.total + rep.totalReports;
+    const positiveRate = fb.total > 0 ? Math.round((fb.availableCount / fb.total) * 100) : Math.round(f.reliability_score || 90);
+
+    let tier = 'insufficient';
+    let label = `Insufficient feedback (${sampleCount})`;
+    if (sampleCount >= 10) {
+      tier = 'established';
+      label = `Established (${positiveRate}% across ${sampleCount} reports)`;
+    } else if (sampleCount >= 3) {
+      tier = 'limited';
+      label = `Limited feedback (${positiveRate}% across ${sampleCount} reports)`;
+    }
+
+    result.set(f.id, {
+      tier,
+      sample_count: sampleCount,
+      feedback_count: fb.total,
+      open_reports_count: rep.openReports,
+      rate_percent: positiveRate,
+      label
+    });
+  }
+
+  return result;
+}
+
 const trustController = {
   // Submit feedback
   async submitFeedback(req, res) {
@@ -151,7 +201,10 @@ const trustController = {
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
-  }
+  },
+
+  recomputeReliabilityScore,
+  getReliabilitySummaries
 };
 
 module.exports = trustController;

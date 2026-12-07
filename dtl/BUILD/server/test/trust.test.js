@@ -176,6 +176,9 @@ test('high reliability score never makes stale (>48h) data look fresh', async ()
   assert.equal(match.facility.reliability_score, 100);
   assert.equal(match.freshness, 'stale');
   assert.equal(match.is_stale, true);
-  assert.ok(match.composite_score <= 0.35);
+  assert.equal(match.reservation_allowed, false);
+  assert.equal(match.availability_state, 'needs_confirmation');
+  assert.equal(match.composite_score, undefined);
+  assert.ok(match.facility.reliability && typeof match.facility.reliability.sample_count === 'number');
 });
 

@@ -46,6 +46,20 @@
 - **Choice:** Option 2.
 - **Reason:** 192 bits of entropy has zero brute-force feasibility under SHA-256 (`timingSafeEqual`), prevents leaked DB snapshots from exposing active holds, and avoids external Redis/rate-limit dependencies.
 
+### DEC-007: In-Memory Fuzzy Catalog Index — Fuse.js vs Custom Multi-Stage Index
+- **Options:**
+  1. Add `fuse.js` npm package and run Bitap fuzzy scoring across `Medicine` fields.
+  2. Implement a ~200-line custom in-memory catalog index (`searchIndexService.js`) with compact alphanumeric normalization (`dolo650` ↔ `dolo 650`), ordered exact-brand / exact-generic / composition / alias / prefix stages, Damerau-Levenshtein typo matching (`<= 2` edits), explicit `match_reason` emission, and symptom-intent separation.
+- **Choice:** Option 2.
+- **Reason:** Fuse.js Bitap requires custom pre-normalization for spacing variations (`dolo650`), imposes pattern length constraints, blurs why a field matched, and cannot natively isolate symptom queries into `"Ask your pharmacist"` categories without returning mapped products. Custom deterministic stages enforce exact match-reason transparency and zero new dependencies.
+
+### DEC-008: Strict Composition Set + Strength + Form Matching (Fixed-Dose Combinations)
+- **Options:**
+  1. Keep matching generic substitutes broadly via `generic_group_id`.
+  2. Match strictly via `compositionMatcher.js` on identical normalized ingredient set, dosage strength, and dosage form (requiring every active ingredient in FDCs to match).
+- **Choice:** Option 2.
+- **Reason:** Broad group IDs risk cross-matching 250mg/500mg strengths, tablet/syrup forms, or single-ingredient vs fixed-dose combinations. Strict structural equivalence prevents unsafe substitution hints.
+
 ---
 
 ## Deviations

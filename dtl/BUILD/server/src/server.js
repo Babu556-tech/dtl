@@ -5,6 +5,7 @@ const { PORT } = require('./config/constants');
 const { connectDB } = require('./db/mongo');
 const apiRoutes = require('./routes/api');
 const { envelopeMiddleware } = require('./middleware/envelope');
+const { searchIndexService } = require('./services/searchIndexService');
 const { startSweeperJob } = require('./jobs/sweeper');
 
 const app = express();
@@ -78,6 +79,7 @@ app.use((err, req, res, next) => {
 let server;
 async function start() {
   await connectDB();
+  await searchIndexService.buildIndex().catch(() => {});
   server = app.listen(PORT, () => {
     console.log(`=======================================================`);
     console.log(`🚀 Medicine Availability Platform API Server running!`);

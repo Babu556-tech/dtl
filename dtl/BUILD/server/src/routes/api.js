@@ -106,6 +106,7 @@ router.get('/me/notifications', authenticate, trustController.getNotifications);
 // --- Public Search & Discovery ---
 router.get('/medicines', inventoryController.getAllMedicines);
 router.get('/search/medicines', searchController.searchMedicines);
+router.post('/search/events', searchController.logSearchSelection);
 router.get('/medicines/suggest', searchController.suggestMedicines);
 router.get('/medicines/:id/alternatives', alternativesController.getAlternatives);
 router.get('/search/services', requireDiagnosticsEnabled, searchController.searchServices);

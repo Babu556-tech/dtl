@@ -1,7 +1,9 @@
 const crypto = require('crypto');
-const { Medicine, Facility, Inventory, Service, FacilityService, GenericGroup, SearchEvent, haversineDistance } = require('../../db/mongo');
-const { FRESHNESS, RANKING_WEIGHTS } = require('../../config/constants');
-const { calculateFreshness, evaluateAvailability } = require('../../domain/availability');
+const { Medicine, Facility, Inventory, Service, FacilityService, SearchEvent, haversineDistance } = require('../../db/mongo');
+const { evaluateAvailability } = require('../../domain/availability');
+const { isExactGenericEquivalent, computePricePerUnit } = require('../../domain/compositionMatcher');
+const { searchIndexService, normalizeText } = require('../../services/searchIndexService');
+const { getReliabilitySummaries } = require('../trust/trustController');
 
 function formatQuantityHint(quantity, status) {
   if (status === 'out_of_stock') return '0';
@@ -14,127 +16,201 @@ function formatQuantityHint(quantity, status) {
   return `${quantity}`;
 }
 
+function getFreshnessBucket(r) {
+  if (r.availability_state === 'unknown' || r.status === 'unknown') return 5;
+  if (r.freshness === 'stale') return 4;
+  if (r.availability_state === 'out_of_stock' || r.status === 'out_of_stock') return 3;
+  if (r.freshness === 'aging') return 2;
+  if (r.availability_state === 'reservable') return 0;
+  return 1;
+}
+
 const searchController = {
-  // Autocomplete suggestions
+  // Autocomplete suggestions returning distinct strengths/forms & brand/generic labels (~8 items)
   async suggestMedicines(req, res) {
     try {
       const q = (req.query.q || '').trim();
-      if (!q || q.length < 1) {
-        return res.json({ suggestions: [] });
+      if (!q) {
+        return res.json({ suggestions: [], is_symptom_intent: false });
       }
 
-      const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const { symptomCategory, matches } = await searchIndexService.searchCatalog(q);
+      if (symptomCategory) {
+        return res.json({
+          suggestions: [],
+          is_symptom_intent: true,
+          symptom_category: symptomCategory
+        });
+      }
 
-      const medicines = await Medicine.find({
-        $or: [
-          { brand_name: regex },
-          { generic_name: regex },
-          { composition: regex },
-          { 'aliases.alias': regex }
-        ]
-      }).limit(10).lean();
+      const suggestions = matches.slice(0, 8).map(({ med, match_reason, matched_label }) => ({
+        id: med.id,
+        brand_name: med.brand_name,
+        generic_name: med.generic_name,
+        composition: med.composition,
+        strength: med.strength || '',
+        form: med.form || 'tablet',
+        is_generic: Boolean(med.is_generic),
+        label_type: med.is_generic ? 'generic' : 'brand',
+        match_reason,
+        matched_label,
+        type: 'medicine'
+      }));
 
-      const suggestions = [];
-      const seen = new Set();
-
-      medicines.forEach(m => {
-        if (!seen.has(m.brand_name.toLowerCase())) {
-          seen.add(m.brand_name.toLowerCase());
-          suggestions.push({
-            id: m.id,
-            brand_name: m.brand_name,
-            generic_name: m.generic_name,
-            strength: m.strength,
-            form: m.form,
-            type: 'medicine'
-          });
-        }
-
-        const matchedAlias = m.aliases ? m.aliases.find(a => regex.test(a.alias)) : null;
-        if (matchedAlias && !seen.has(matchedAlias.alias.toLowerCase())) {
-          seen.add(matchedAlias.alias.toLowerCase());
-          suggestions.push({
-            id: m.id,
-            brand_name: m.brand_name,
-            generic_name: m.generic_name,
-            alias: matchedAlias.alias,
-            language: matchedAlias.language,
-            type: 'alias'
-          });
-        }
-      });
-
-      return res.json({ suggestions: suggestions.slice(0, 8) });
+      return res.json({ suggestions, is_symptom_intent: false });
     } catch (err) {
       console.error('[SEARCH] Suggestions error:', err);
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
 
-  // Main 4-Factor Geo-Ranked Medicine Search
+  // Stage 1: Eligibility via evaluateAvailability | Stage 2: Patient-selected sort (no composite score)
   async searchMedicines(req, res) {
     try {
       const q = (req.query.q || '').trim();
+      const medicineIdFilter = (req.query.medicine_id || '').trim() || null;
+      const strengthFilter = (req.query.strength || '').trim() || null;
+      const formFilter = (req.query.form || '').trim() || null;
+      const sortMode = ['freshest', 'nearest', 'cheapest'].includes(req.query.sort) ? req.query.sort : 'freshest';
       const userLat = parseFloat(req.query.lat) || 12.9298;
       const userLng = parseFloat(req.query.lng) || 77.5838;
       const facilityType = req.query.facility_type || req.query.type || null;
       const inStockOnly = req.query.in_stock_only === 'true' || req.query.inStockOnly === 'true' || req.query.inStockOnly === true;
+      const lang = ['en', 'kn', 'hi'].includes(req.query.lang) ? req.query.lang : 'en';
+      const now = new Date();
 
-      let matchedMedicines = [];
+      let matchedEntries = [];
 
-      if (q) {
-        // Tokenize query words to handle "dolo 650", "fever medicine", "paracetamol tablet"
-        const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
-        const tokenRegexes = tokens.map(t => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      if (medicineIdFilter) {
+        const directMed = await Medicine.findOne({ id: medicineIdFilter }).lean();
+        if (directMed) {
+          matchedEntries = [{
+            med: directMed,
+            match_reason: 'exact_brand',
+            matched_label: directMed.brand_name
+          }];
+        }
+      } else if (q) {
+        const searchOutcome = await searchIndexService.searchCatalog(q, {
+          strength: strengthFilter,
+          form: formFilter
+        });
 
-        // 1. Direct regex match
-        const exactRegex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        // Symptom-only query -> Ask your pharmacist category page (never map symptom to product)
+        if (searchOutcome.symptomCategory) {
+          await SearchEvent.create({
+            id: 'se-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'),
+            normalized_query: normalizeText(q),
+            raw_query_redacted: q,
+            result_count: 0,
+            selected_medicine: null,
+            is_symptom_intent: true,
+            language: lang,
+            timestamp: now
+          }).catch(() => {});
 
-        matchedMedicines = await Medicine.find({
-          $or: [
-            { brand_name: exactRegex },
-            { generic_name: exactRegex },
-            { composition: exactRegex },
-            { 'aliases.alias': exactRegex },
-            // Match any token in brand, generic, or aliases
-            ...tokenRegexes.map(r => ({ brand_name: r })),
-            ...tokenRegexes.map(r => ({ generic_name: r })),
-            ...tokenRegexes.map(r => ({ composition: r })),
-            ...tokenRegexes.map(r => ({ 'aliases.alias': r }))
-          ]
-        }).lean();
+          return res.json({
+            meta: {
+              query: q,
+              total_results: 0,
+              matched_medicines: 0,
+              is_symptom_intent: true,
+              strength_options: [],
+              sort: sortMode
+            },
+            symptom_category: searchOutcome.symptomCategory,
+            results: []
+          });
+        }
 
-        // 2. Also fetch generic group siblings so Jan Aushadhi alternatives are included
-        const groupIds = matchedMedicines.map(m => m.generic_group_id).filter(Boolean);
-        if (groupIds.length > 0) {
-          const groupSiblings = await Medicine.find({
-            generic_group_id: { $in: groupIds }
-          }).lean();
+        // Strict no-results flow (zero fabricated matches)
+        if (searchOutcome.matches.length === 0) {
+          await SearchEvent.create({
+            id: 'se-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'),
+            normalized_query: normalizeText(q),
+            raw_query_redacted: q,
+            result_count: 0,
+            selected_medicine: null,
+            is_symptom_intent: false,
+            language: lang,
+            timestamp: now
+          }).catch(() => {});
 
-          const existingIds = new Set(matchedMedicines.map(m => m.id));
-          for (const sib of groupSiblings) {
-            if (!existingIds.has(sib.id)) {
-              matchedMedicines.push(sib);
-              existingIds.add(sib.id);
+          return res.json({
+            meta: {
+              query: q,
+              total_results: 0,
+              matched_medicines: 0,
+              not_in_catalog: true,
+              strength_options: [],
+              sort: sortMode
+            },
+            no_results: {
+              not_in_catalog: true,
+              message: 'This medicine is not in our current catalog.',
+              spelling_suggestions: searchOutcome.spellingSuggestions,
+              related_matches: searchOutcome.relatedMatches,
+              composition_matches: searchOutcome.compositionMatches,
+              categories: searchIndexService.getAllCategories()
+            },
+            results: []
+          });
+        }
+
+        matchedEntries = searchOutcome.matches;
+      } else {
+        const defaultMeds = await Medicine.find({}).limit(20).lean();
+        matchedEntries = defaultMeds.map(med => ({ med, match_reason: 'catalog', matched_label: med.brand_name }));
+      }
+
+      // Build distinct strength & dosage-form selector options across all matched medicines (never merged)
+      const strengthOptionsMap = new Map();
+      for (const entry of matchedEntries) {
+        const m = entry.med;
+        const optKey = `${m.id}`;
+        if (!strengthOptionsMap.has(optKey)) {
+          strengthOptionsMap.set(optKey, {
+            medicine_id: m.id,
+            brand_name: m.brand_name,
+            generic_name: m.generic_name,
+            composition: m.composition,
+            strength: m.strength || '',
+            form: m.form || 'tablet',
+            is_generic: Boolean(m.is_generic),
+            match_reason: entry.match_reason
+          });
+        }
+      }
+      const strengthOptions = [...strengthOptionsMap.values()];
+
+      // Expand matched medicines with exact composition+strength+form generic siblings
+      await searchIndexService.ensureLoaded();
+      const baseMeds = matchedEntries.map(e => e.med);
+      const matchMetaByMedId = new Map(matchedEntries.map(e => [e.med.id, e]));
+      const expandedMedIds = new Set(baseMeds.map(m => m.id));
+      const allMatchedMeds = [...baseMeds];
+
+      if (q || medicineIdFilter) {
+        for (const base of baseMeds) {
+          for (const candidateEntry of searchIndexService.entries) {
+            const candidate = candidateEntry.med;
+            if (expandedMedIds.has(candidate.id)) continue;
+            if (isExactGenericEquivalent(base, candidate)) {
+              expandedMedIds.add(candidate.id);
+              allMatchedMeds.push(candidate);
+              matchMetaByMedId.set(candidate.id, {
+                med: candidate,
+                match_reason: 'exact_generic',
+                matched_label: candidate.generic_name
+              });
             }
           }
         }
-      } else {
-        // Default top medicines
-        matchedMedicines = await Medicine.find({}).limit(20).lean();
       }
 
-      if (matchedMedicines.length === 0) {
-        return res.json({
-          meta: { query: q, total_results: 0, matched_medicines: 0 },
-          results: []
-        });
-      }
+      const medicineIds = allMatchedMeds.map(m => m.id);
+      const medicineMap = new Map(allMatchedMeds.map(m => [m.id, m]));
 
-      const medicineIds = matchedMedicines.map(m => m.id);
-      const medicineMap = new Map(matchedMedicines.map(m => [m.id, m]));
-
-      // Query inventory for matched medicines
       const invFilter = { medicine_id: { $in: medicineIds } };
       if (inStockOnly) {
         invFilter.status = { $in: ['in_stock', 'low'] };
@@ -149,34 +225,27 @@ const searchController = {
 
       const facilities = await Facility.find(facFilter).lean();
       const facilityMap = new Map(facilities.map(f => [f.id, f]));
+      const reliabilityMap = await getReliabilitySummaries(facilities);
 
-      // Precompute available generic/exact alternatives count across verified facilities
-      const groupIdsAll = [...new Set(matchedMedicines.map(m => m.generic_group_id).filter(Boolean))];
-      const groupMedIds = groupIdsAll.length > 0
-        ? (await Medicine.find({ generic_group_id: { $in: groupIdsAll } }).lean())
-        : [];
-      const groupMedIdsMap = new Map();
-      for (const gm of groupMedIds) {
-        if (!gm.generic_group_id) continue;
-        if (!groupMedIdsMap.has(gm.generic_group_id)) groupMedIdsMap.set(gm.generic_group_id, []);
-        groupMedIdsMap.get(gm.generic_group_id).push(gm.id);
+      // Compute exact alternative counts (verified facilities with identical composition+strength+form)
+      const allVerifiedFacs = await Facility.find({ status: 'verified' }).select('id').lean();
+      const verifiedFacSet = new Set(allVerifiedFacs.map(f => f.id));
+      const exactSiblingMap = new Map();
+      for (const m of allMatchedMeds) {
+        const siblings = allMatchedMeds.filter(c => isExactGenericEquivalent(m, c)).map(c => c.id);
+        exactSiblingMap.set(m.id, new Set(siblings));
       }
 
-      const verifiedFacIdsSet = new Set(
-        (await Facility.find({ status: 'verified' }).select('id').lean()).map(f => f.id)
-      );
-      const allGroupInv = await Inventory.find({
-        medicine_id: { $in: [...new Set([...medicineIds, ...groupMedIds.map(m => m.id)])] },
+      const stockedGroupInv = await Inventory.find({
+        medicine_id: { $in: medicineIds },
         status: { $in: ['in_stock', 'low'] }
       }).select('facility_id medicine_id').lean();
+      const verifiedStockedInv = stockedGroupInv.filter(i => verifiedFacSet.has(i.facility_id));
 
-      const inStockVerifiedInv = allGroupInv.filter(i => verifiedFacIdsSet.has(i.facility_id));
       const countAlternativesForMed = (med, excludeFacilityId = null) => {
-        const siblingIds = new Set(
-          med.generic_group_id ? (groupMedIdsMap.get(med.generic_group_id) || [med.id]) : [med.id]
-        );
-        return inStockVerifiedInv.filter(i =>
-          siblingIds.has(i.medicine_id) &&
+        const sibSet = exactSiblingMap.get(med.id) || new Set([med.id]);
+        return verifiedStockedInv.filter(i =>
+          sibSet.has(i.medicine_id) &&
           !(i.medicine_id === med.id && i.facility_id === excludeFacilityId)
         ).length;
       };
@@ -191,38 +260,9 @@ const searchController = {
 
         medsWithResults.add(medicine.id);
         const distanceKm = haversineDistance(userLat, userLng, facility.latitude, facility.longitude);
-        const availability = evaluateAvailability({ inventory: item, facility, requestedQuantity: 1 });
-        const freshness = { state: availability.freshness, label: availability.freshnessLabel, ageHours: availability.ageHours };
-
-        // Compute 4-Factor Ranking Score (stale stock never gets a reliability boost or outranks fresh stock)
-        const normDistance = Math.max(0, 1 - Math.min(distanceKm, 25) / 25);
-        const availScore = item.status === 'in_stock' ? 1.0 : (item.status === 'low' ? 0.5 : 0.0);
-        const freshScore = freshness.state === 'fresh' ? 1.0 : (freshness.state === 'aging' ? 0.65 : 0.05);
-        const relScore = freshness.state === 'stale' ? 0 : ((facility.reliability_score || 90) / 100);
-
-        let totalScore =
-          (normDistance * RANKING_WEIGHTS.DISTANCE) +
-          (availScore * RANKING_WEIGHTS.AVAILABILITY) +
-          (freshScore * RANKING_WEIGHTS.FRESHNESS) +
-          (relScore * RANKING_WEIGHTS.RELIABILITY);
-
-        // Ensure stale stock cannot appear above fresh/aging in-stock options or appear confident
-        if (freshness.state === 'stale') {
-          totalScore = Math.min(totalScore, 0.35);
-        }
-
-        // Boost exact/full-phrase matches (e.g. "ಜ್ವರದ ಮಾತ್ರೆ" over generic token "ಮಾತ್ರೆ")
-        if (q) {
-          const phraseRegex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-          const matchesPhrase =
-            phraseRegex.test(medicine.brand_name || '') ||
-            phraseRegex.test(medicine.generic_name || '') ||
-            phraseRegex.test(medicine.composition || '') ||
-            (medicine.aliases || []).some(a => phraseRegex.test(a.alias || ''));
-          if (!matchesPhrase) {
-            totalScore = totalScore * 0.6;
-          }
-        }
+        const availability = evaluateAvailability({ inventory: item, facility, requestedQuantity: 1, now });
+        const matchMeta = matchMetaByMedId.get(medicine.id) || { match_reason: 'exact_brand', matched_label: medicine.brand_name };
+        const relSummary = reliabilityMap.get(facility.id) || { tier: 'insufficient', sample_count: 0, rate_percent: 90, label: 'Insufficient feedback (0)' };
 
         const resolvedPrice = item.unit_price !== null && item.unit_price !== undefined
           ? item.unit_price
@@ -238,7 +278,10 @@ const searchController = {
             strength: medicine.strength,
             form: medicine.form,
             is_generic: medicine.is_generic || false,
+            requires_prescription: Boolean(medicine.requires_prescription),
+            pack_size: medicine.pack_size || '10 units',
             price: resolvedPrice,
+            price_per_unit: computePricePerUnit(resolvedPrice, medicine.pack_size),
             manufacturer: medicine.manufacturer || '',
             generic_group_id: medicine.generic_group_id
           },
@@ -250,7 +293,10 @@ const searchController = {
             phone: facility.phone,
             latitude: facility.latitude,
             longitude: facility.longitude,
+            opening_hours: facility.opening_hours,
+            today_hours: availability.todayHoursLabel,
             reliability_score: facility.reliability_score,
+            reliability: relSummary,
             hours: facility.hours
           },
           inventory: {
@@ -258,38 +304,42 @@ const searchController = {
             quantity: item.quantity,
             quantity_hint: formatQuantityHint(item.quantity, item.status),
             reserved_quantity: item.reserved_quantity,
-            unit_price: resolvedPrice
+            unit_price: resolvedPrice,
+            price_per_unit: computePricePerUnit(resolvedPrice, medicine.pack_size)
           },
+          match_reason: matchMeta.match_reason,
+          matched_label: matchMeta.matched_label,
           status: item.status,
           quantity: item.quantity,
           quantity_hint: formatQuantityHint(item.quantity, item.status),
-          unit_price: resolvedPrice,
-          reserved_quantity: item.reserved_quantity,
-          freshness: freshness.state,
-          freshness_label: freshness.label,
+          available_quantity: availability.availableQuantity,
           availability_state: availability.state,
           availability_reason: availability.reasonCode,
-          available_quantity: availability.availableQuantity,
           is_open: availability.isOpen,
           closing_at: availability.closingAt ? availability.closingAt.toISOString() : null,
           today_hours: availability.todayHoursLabel,
-          is_stale: freshness.state === 'stale',
-          age_hours: freshness.ageHours,
+          unit_price: resolvedPrice,
+          price_per_unit: computePricePerUnit(resolvedPrice, medicine.pack_size),
+          reserved_quantity: item.reserved_quantity,
+          freshness: availability.freshness,
+          freshness_label: availability.freshnessLabel,
+          is_stale: availability.freshness === 'stale',
+          age_hours: availability.ageHours,
           last_updated: item.last_updated,
-          last_verified_at: item.last_verified_at || null,
+          last_verified_at: availability.lastVerifiedAt,
           distance_km: parseFloat(distanceKm.toFixed(2)),
-          composite_score: parseFloat(totalScore.toFixed(3)),
           alternatives_count: countAlternativesForMed(medicine, facility.id),
           reservation_allowed: availability.state === 'reservable',
           can_reserve: availability.state === 'reservable'
         });
       }
 
-      // Missing inventory for a matched Medicine means 'unknown', not 'out_of_stock'
+      // Missing inventory row for a matched Medicine means 'unknown', never 'out_of_stock'
       if (!inStockOnly && !facilityType) {
-        for (const medicine of matchedMedicines) {
+        for (const medicine of allMatchedMeds) {
           if (medsWithResults.has(medicine.id)) continue;
           const resolvedPrice = medicine.price !== null && medicine.price !== undefined ? medicine.price : null;
+          const matchMeta = matchMetaByMedId.get(medicine.id) || { match_reason: 'exact_brand', matched_label: medicine.brand_name };
           results.push({
             inventory_id: null,
             medicine: {
@@ -300,7 +350,10 @@ const searchController = {
               strength: medicine.strength,
               form: medicine.form,
               is_generic: medicine.is_generic || false,
+              requires_prescription: Boolean(medicine.requires_prescription),
+              pack_size: medicine.pack_size || '10 units',
               price: resolvedPrice,
+              price_per_unit: computePricePerUnit(resolvedPrice, medicine.pack_size),
               manufacturer: medicine.manufacturer || '',
               generic_group_id: medicine.generic_group_id
             },
@@ -310,20 +363,27 @@ const searchController = {
               quantity: null,
               quantity_hint: 'Unknown',
               reserved_quantity: 0,
-              unit_price: resolvedPrice
+              unit_price: resolvedPrice,
+              price_per_unit: computePricePerUnit(resolvedPrice, medicine.pack_size)
             },
+            match_reason: matchMeta.match_reason,
+            matched_label: matchMeta.matched_label,
             status: 'unknown',
+            availability_state: 'unknown',
+            availability_reason: 'NO_INVENTORY_RECORD',
             quantity: null,
             quantity_hint: 'Unknown',
+            available_quantity: 0,
             unit_price: resolvedPrice,
+            price_per_unit: computePricePerUnit(resolvedPrice, medicine.pack_size),
             reserved_quantity: 0,
             freshness: 'unknown',
             freshness_label: 'Unknown (no inventory record)',
             is_stale: false,
             age_hours: null,
             last_updated: null,
+            last_verified_at: null,
             distance_km: null,
-            composite_score: 0,
             alternatives_count: countAlternativesForMed(medicine, null),
             reservation_allowed: false,
             can_reserve: false
@@ -331,20 +391,49 @@ const searchController = {
         }
       }
 
-      // Sort by composite ranking score descending
-      results.sort((a, b) => b.composite_score - a.composite_score);
+      // Stage 2 Sort (patient-selected sort with stale-data guardrail preserved)
+      results.sort((a, b) => {
+        const bA = getFreshnessBucket(a);
+        const bB = getFreshnessBucket(b);
+
+        if (sortMode === 'nearest') {
+          const staleOrUnknownA = bA >= 4 ? bA : (bA === 3 ? 1 : 0);
+          const staleOrUnknownB = bB >= 4 ? bB : (bB === 3 ? 1 : 0);
+          if (staleOrUnknownA !== staleOrUnknownB) return staleOrUnknownA - staleOrUnknownB;
+          const dA = a.distance_km ?? Infinity;
+          const dB = b.distance_km ?? Infinity;
+          if (dA !== dB) return dA - dB;
+          return bA - bB;
+        }
+
+        if (sortMode === 'cheapest') {
+          const staleOrUnknownA = bA >= 4 ? bA : (bA === 3 ? 1 : 0);
+          const staleOrUnknownB = bB >= 4 ? bB : (bB === 3 ? 1 : 0);
+          if (staleOrUnknownA !== staleOrUnknownB) return staleOrUnknownA - staleOrUnknownB;
+          const pA = a.unit_price ?? Infinity;
+          const pB = b.unit_price ?? Infinity;
+          if (pA !== pB) return pA - pB;
+          return (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity);
+        }
+
+        // Default 'freshest': bucket order -> newest last_verified_at -> nearest distance
+        if (bA !== bB) return bA - bB;
+        const tA = a.last_verified_at ? new Date(a.last_verified_at).getTime() : 0;
+        const tB = b.last_verified_at ? new Date(b.last_verified_at).getTime() : 0;
+        if (tA !== tB) return tB - tA;
+        return (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity);
+      });
 
       if (q) {
-        const lang = ['en', 'kn', 'hi'].includes(req.query.lang) ? req.query.lang : 'en';
-        SearchEvent.create({
+        await SearchEvent.create({
           id: 'se-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'),
-          normalized_query: q.toLowerCase().replace(/\s+/g, ' ').trim(),
+          normalized_query: normalizeText(q),
           raw_query_redacted: q,
           result_count: results.length,
-          selected_medicine: req.query.medicine_id || null,
+          selected_medicine: medicineIdFilter || null,
           is_symptom_intent: false,
           language: lang,
-          timestamp: new Date()
+          timestamp: now
         }).catch(() => {});
       }
 
@@ -352,7 +441,10 @@ const searchController = {
         meta: {
           query: q,
           total_results: results.length,
-          matched_medicines: matchedMedicines.length
+          matched_medicines: allMatchedMeds.length,
+          sort: sortMode,
+          strength_options: strengthOptions,
+          requires_strength_selection: strengthOptions.length > 1 && !medicineIdFilter && !strengthFilter
         },
         results
       });
@@ -362,7 +454,28 @@ const searchController = {
     }
   },
 
-  // Diagnostic Services Search
+  // Record which medicine option a patient clicked (non-PII telemetry)
+  async logSearchSelection(req, res) {
+    try {
+      const { query = '', selected_medicine = null, language = 'en' } = req.body || {};
+      const lang = ['en', 'kn', 'hi'].includes(language) ? language : 'en';
+      await SearchEvent.create({
+        id: 'se-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'),
+        normalized_query: normalizeText(query || 'selection'),
+        raw_query_redacted: null,
+        result_count: 1,
+        selected_medicine,
+        is_symptom_intent: false,
+        language: lang,
+        timestamp: new Date()
+      });
+      return res.status(201).json({ success: true });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Diagnostic Services Search (gated behind ENABLE_DIAGNOSTICS)
   async searchServices(req, res) {
     try {
       const q = (req.query.q || '').trim();
@@ -373,30 +486,17 @@ const searchController = {
       if (q) {
         const regex = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
         serviceFilter = {
-          $or: [
-            { name: regex },
-            { category: regex },
-            { department: regex }
-          ]
+          $or: [{ name: regex }, { category: regex }, { department: regex }]
         };
       }
 
       const services = await Service.find(serviceFilter).lean();
-      if (services.length === 0) {
-        return res.json({ results: [] });
-      }
+      if (services.length === 0) return res.json({ results: [] });
 
       const serviceIds = services.map(s => s.id);
       const serviceMap = new Map(services.map(s => [s.id, s]));
-
-      const facServices = await FacilityService.find({
-        service_id: { $in: serviceIds },
-        available: true
-      }).lean();
-
-      if (facServices.length === 0) {
-        return res.json({ results: [] });
-      }
+      const facServices = await FacilityService.find({ service_id: { $in: serviceIds }, available: true }).lean();
+      if (facServices.length === 0) return res.json({ results: [] });
 
       const facIds = [...new Set(facServices.map(fs => fs.facility_id))];
       const facilities = await Facility.find({ id: { $in: facIds }, status: 'verified' }).lean();
@@ -404,19 +504,19 @@ const searchController = {
 
       const results = [];
       for (const fs of facServices) {
-        const fac = facMap.get(fs.facility_id);
         const srv = serviceMap.get(fs.service_id);
-        if (!fac || !srv) continue;
-
+        const fac = facMap.get(fs.facility_id);
+        if (!srv || !fac) continue;
         const distanceKm = haversineDistance(userLat, userLng, fac.latitude, fac.longitude);
         results.push({
-          id: fs.id,
+          facility_service_id: fs.id || `${fs.facility_id}-${fs.service_id}`,
           service: {
             id: srv.id,
             name: srv.name,
             category: srv.category,
-            department: srv.department,
-            turnaround_hours: srv.turnaround_hours
+            department: srv.department || srv.category,
+            turnaround_hours: srv.turnaround_hours || 4,
+            price: fs.price ?? 0
           },
           facility: {
             id: fac.id,
@@ -426,49 +526,45 @@ const searchController = {
             phone: fac.phone,
             latitude: fac.latitude,
             longitude: fac.longitude,
-            reliability_score: fac.reliability_score
+            reliability_score: fac.reliability_score,
+            hours: fac.hours
           },
+          price: fs.price ?? 0,
+          is_free: (fs.price ?? 0) === 0,
           available: fs.available,
+          last_updated: fs.last_updated,
           distance_km: parseFloat(distanceKm.toFixed(2))
         });
       }
 
       results.sort((a, b) => a.distance_km - b.distance_km);
-      return res.json({ results });
+      return res.json({ meta: { query: q, total_results: results.length }, results });
     } catch (err) {
-      console.error('[SEARCH] Services search error:', err);
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
 
-  // Get nearby facilities
   async getNearbyFacilities(req, res) {
     try {
-      const userLat = parseFloat(req.query.lat) || 12.9298;
-      const userLng = parseFloat(req.query.lng) || 77.5838;
-      const radiusKm = parseFloat(req.query.radius) || 25;
+      const lat = parseFloat(req.query.lat) || 12.9298;
+      const lng = parseFloat(req.query.lng) || 77.5838;
+      const radiusKm = parseFloat(req.query.radius) || 15;
       const type = req.query.type || null;
 
       const filter = { status: 'verified' };
       if (type) filter.type = type;
 
       const facilities = await Facility.find(filter).lean();
-      const results = [];
+      const mapped = facilities
+        .map(f => ({
+          ...f,
+          distance_km: parseFloat(haversineDistance(lat, lng, f.latitude, f.longitude).toFixed(2))
+        }))
+        .filter(f => f.distance_km <= radiusKm)
+        .sort((a, b) => a.distance_km - b.distance_km);
 
-      for (const fac of facilities) {
-        const distanceKm = haversineDistance(userLat, userLng, fac.latitude, fac.longitude);
-        if (distanceKm <= radiusKm) {
-          results.push({
-            ...fac,
-            distance_km: parseFloat(distanceKm.toFixed(2))
-          });
-        }
-      }
-
-      results.sort((a, b) => a.distance_km - b.distance_km);
-      return res.json({ facilities: results });
+      return res.json({ facilities: mapped });
     } catch (err) {
-      console.error('[SEARCH] Nearby facilities error:', err);
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
