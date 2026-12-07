@@ -25,7 +25,7 @@
     "seed:admin": "node server/src/db/seed-admin.js",
     "test": "node --test server/test/availability.test.js server/test/auth.test.js server/test/reservations.test.js server/test/domain-core.test.js server/test/trust.test.js server/test/search-alternatives.test.js server/test/retention-i18n.test.js server/test/phase2-foundation.test.js server/test/demo-seed.test.js",
     "test:i18n": "node server/test/check-i18n.mjs",
-    "test:e2e": "node server/test/e2e-patient.playwright.mjs && node server/test/e2e-staff.playwright.mjs && node server/test/e2e-admin.playwright.mjs && node server/test/e2e-quality-axe.playwright.mjs"
+    "test:e2e": "node server/test/e2e-patient.playwright.mjs && node server/test/e2e-staff.playwright.mjs && node server/test/e2e-admin.playwright.mjs && node server/test/e2e-quality-axe.playwright.mjs && node server/test/e2e-demo-scenarios.playwright.mjs"
   },
   "keywords": [
     "healthcare",

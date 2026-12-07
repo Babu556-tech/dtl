@@ -1,4 +1,4 @@
-const { Inventory, InventoryHistory, Medicine, Facility, Service, FacilityService, StockAlert } = require('../../db/mongo');
+const { Inventory, InventoryHistory, Medicine, Facility, Service, FacilityService, StockAlert, AuditLog } = require('../../db/mongo');
 const Notifier = require('../notifications/notifier');
 const { FRESHNESS } = require('../../config/constants');
 const { calculateFreshness } = require('../../domain/availability');
@@ -398,6 +398,17 @@ const inventoryController = {
             changed_at: now
           });
           processed++;
+        }
+
+        if (processed > 0) {
+          await AuditLog.create({
+            actor_id: userId,
+            action: 'BULK_VERIFY_INVENTORY',
+            entity: 'facility',
+            entity_id: facilityId,
+            details: { updated_count: processed },
+            created_at: now
+          }).catch(() => {});
         }
 
         return res.json({
