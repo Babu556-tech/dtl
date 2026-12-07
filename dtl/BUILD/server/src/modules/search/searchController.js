@@ -565,10 +565,16 @@ const searchController = {
           ...f,
           distance_km: parseFloat(haversineDistance(lat, lng, f.latitude, f.longitude).toFixed(2))
         }))
-        .filter(f => f.distance_km <= radiusKm)
         .sort((a, b) => a.distance_km - b.distance_km);
 
-      return res.json({ facilities: mapped });
+      const withinRadius = mapped.filter(f => f.distance_km <= radiusKm);
+      const outsideRadius = withinRadius.length === 0 && mapped.length > 0;
+
+      return res.json({
+        facilities: outsideRadius ? mapped : withinRadius,
+        outside_radius: outsideRadius,
+        radius_km: radiusKm
+      });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }

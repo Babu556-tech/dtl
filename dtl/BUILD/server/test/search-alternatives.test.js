@@ -332,3 +332,11 @@ test('two-stage sort supports freshest/nearest/cheapest while enforcing stale-da
   assert.ok(janIdx < retailFreshIdx, 'Cheapest Jan Aushadhi ₹10 must sort before retail ₹30');
 });
 
+test('facilities/nearby falls back to all verified facilities sorted by distance when outside radius', async () => {
+  const farRes = await fetch(`${baseUrl}/facilities/nearby?lat=13.6&lng=78.4&radius=25`);
+  assert.equal(farRes.status, 200);
+  const farBody = await farRes.json();
+  assert.ok(farBody.facilities.length > 0, 'Verified facilities list must never disappear outside 25km radius');
+  assert.equal(farBody.outside_radius, true);
+});
+

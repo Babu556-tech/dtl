@@ -8,6 +8,7 @@ const MapComponent = lazy(() => import('./MapComponent'));
 
 export default function PharmaciesPage({ t, location }: { t: Record<string, string>; location: LocationState }) {
   const [facilities, setFacilities] = useState<any[]>([]);
+  const [outsideRadius, setOutsideRadius] = useState(false);
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState('');
   const [showMap, setShowMap] = useState(false);
@@ -17,8 +18,14 @@ export default function PharmaciesPage({ t, location }: { t: Record<string, stri
   useEffect(() => {
     setLoading(true);
     apiClient.getNearbyFacilities(location.lat, location.lng, 25, typeFilter || undefined)
-      .then((res) => setFacilities(res.facilities || []))
-      .catch(() => setFacilities([]))
+      .then((res) => {
+        setFacilities(res.facilities || []);
+        setOutsideRadius(Boolean(res.outside_radius));
+      })
+      .catch(() => {
+        setFacilities([]);
+        setOutsideRadius(false);
+      })
       .finally(() => setLoading(false));
   }, [location.lat, location.lng, typeFilter]);
 
@@ -78,6 +85,23 @@ export default function PharmaciesPage({ t, location }: { t: Record<string, stri
         <SkeletonList count={4} />
       ) : (
         <div style={{ display: 'grid', gap: '12px' }}>
+          {outsideRadius && facilities.length > 0 && (
+            <div className="card-surface" style={{ padding: '10px 14px', background: '#fffbeb', borderColor: '#fde68a', fontSize: '13px', fontWeight: 600, color: '#92400e' }}>
+              No verified pharmacies within 25 km of {location.label}. Showing all verified pharmacies sorted nearest-first.
+            </div>
+          )}
+          {facilities.length === 0 && (
+            <div className="card-surface" style={{ padding: '18px', textAlign: 'center', color: '#475569', display: 'grid', gap: '10px' }}>
+              <span>No verified pharmacies found for this filter.</span>
+              {typeFilter && (
+                <div>
+                  <button type="button" onClick={() => setTypeFilter('')} className="btn-secondary">
+                    Show all pharmacy types
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {facilities.map((fac) => (
             <article key={fac.id} className="card-surface" style={{ padding: '16px', display: 'grid', gap: '8px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>

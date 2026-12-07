@@ -46,3 +46,4 @@ Duration: `4758.63ms` (`42 pass, 0 fail, 0 skipped`). Covers:
 - **Lighthouse CLI (`npx lighthouse`):** Timed out after `120s` in the local headless Edge sandbox; scores are intentionally omitted rather than estimated.
 - **Live Vercel Cloud Preview Deployment:** Skipped because `vercel` CLI and `VERCEL_TOKEN` credentials are not present in this environment.
 - **Human Usability Sessions:** [OBSERVATION_LOG.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/validation/OBSERVATION_LOG.md) remains intentionally blank pending real participant testing.
+

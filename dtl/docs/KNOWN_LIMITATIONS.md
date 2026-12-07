@@ -15,3 +15,4 @@
    - The `/privacy` notice describes DPDP-aligned minimization and 90-day retention mechanics but is **not** a substitute for formal institutional Data Protection Officer legal review.
 6. **Live Usability Evidence Pending:**
    - Automated E2E and keyboard-only tests passed, while real-human usability trials in [OBSERVATION_LOG.md](file:///c:/Users/bsg/Desktop/dtl_temp/dtl/docs/validation/OBSERVATION_LOG.md) remain open for execution with actual participants.
+

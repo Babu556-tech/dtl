@@ -39,8 +39,9 @@ Configure separately for **Preview** (`medicine_platform_demo`) and **Production
 
 ## 4. Deploy Instructions
 
-1. Connect repository in Vercel with **Root Directory** set to `dtl/BUILD` (or deploy via `vercel` CLI inside `dtl/BUILD`).
+1. Connect repository (`https://github.com/Babu556-tech/dtl`) in Vercel at either repo root `.` (configured by root `vercel.json` + `api/index.js` + `package.json`) or with **Root Directory** set to `BUILD` (configured by `BUILD/vercel.json`).
 2. Provision an AWS `ap-south-1` (Mumbai) M0 cluster on MongoDB Atlas and allow Vercel serverless IP access (`0.0.0.0/0` + TLS SRV credentials).
 3. Add the environment variables above in Vercel Dashboard (Preview vs Production).
 4. For initial Admin seeding against target `MONGODB_URI` / `MONGODB_DB`: run `npm run seed:admin` from `dtl/BUILD` with `ADMIN_PASSWORD` exported (or `npm run demo:reseed` strictly for Preview `medicine_platform_demo`).
 5. Trigger deploy; verify `GET https://<your-domain>/api/v1/health` returns `200 OK`.
+
