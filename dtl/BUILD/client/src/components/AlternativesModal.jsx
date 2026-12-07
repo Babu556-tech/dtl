@@ -171,6 +171,20 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
             </div>
           ) : (
             <>
+              {/* Mandatory Clinical Verification Banner */}
+              <div style={{
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                color: '#92400e',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                fontSize: '12px',
+                fontWeight: 700,
+                marginBottom: '18px'
+              }}>
+                ⚠ {data?.pharmacist_note || 'Same ingredient, strength and form. Confirm with your pharmacist or prescriber.'}
+              </div>
+
               {/* Section 1: Same Chemical Generic Substitutes (e.g. Jan Aushadhi) */}
               <div style={{ marginBottom: '28px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
@@ -232,14 +246,20 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                           </div>
                           <div style={{ display: 'flex', gap: '12px', fontSize: '12px', color: alt.freshness === 'stale' ? '#b45309' : '#059669', marginTop: '4px', fontWeight: 600, flexWrap: 'wrap' }}>
                             <span>{alt.status === 'low' ? `▲ ${t?.status_low || 'Few Left'}` : `✓ ${t?.status_in_stock || 'In Stock'}`}</span>
+                            <span>{alt.strength} • {alt.form}</span>
                             {alt.unit_price !== null && alt.unit_price !== undefined && (
-                              <span>{alt.unit_price === 0 ? (t?.free_price || 'Free / ₹0') : `₹${alt.unit_price}`}</span>
+                              <span>
+                                {alt.unit_price === 0 ? (t?.free_price || 'Free / ₹0') : `₹${alt.unit_price}`}
+                                {alt.price_per_unit !== null && alt.price_per_unit !== undefined && alt.unit_price > 0 ? ` (₹${alt.price_per_unit}/unit)` : ''}
+                              </span>
                             )}
-                            <span>⭐ {alt.reliability_score || 90}% {t?.alt_reliability || 'Reliability'}</span>
+                            <span>⭐ {alt.reliability?.label || `Score ${alt.reliability_score || 90}%`}</span>
                           </div>
                         </div>
 
                         <button
+                          type="button"
+                          disabled={alt.availability_state !== 'reservable'}
                           onClick={() => {
                             onClose();
                             onReserve && onReserve({
@@ -248,6 +268,7 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                                 name: alt.facility_name,
                                 address: alt.facility_address,
                                 phone: alt.phone,
+                                today_hours: alt.today_hours,
                                 latitude: alt.latitude,
                                 longitude: alt.longitude
                               },
@@ -257,26 +278,31 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                                 generic_name: alt.generic_name,
                                 composition: alt.composition,
                                 strength: alt.strength,
-                                price: alt.unit_price
+                                form: alt.form,
+                                pack_size: alt.pack_size,
+                                requires_prescription: alt.requires_prescription,
+                                price: alt.unit_price,
+                                price_per_unit: alt.price_per_unit
                               },
+                              today_hours: alt.today_hours,
                               distance_km: alt.distance_km
                             });
                           }}
                           style={{
-                            background: '#059669',
+                            background: alt.availability_state === 'reservable' ? '#059669' : '#94a3b8',
                             color: 'white',
                             border: 'none',
                             padding: '10px 18px',
                             borderRadius: '12px',
                             fontWeight: 700,
                             fontSize: '13px',
-                            cursor: 'pointer',
+                            cursor: alt.availability_state === 'reservable' ? 'pointer' : 'not-allowed',
                             display: 'flex',
                             alignItems: 'center',
                             gap: '6px'
                           }}
                         >
-                          {t?.alt_reserve || 'Reserve'} <ArrowRight size={14} />
+                          {alt.availability_state === 'reservable' ? (t?.alt_reserve || 'Reserve') : 'Call Store'} <ArrowRight size={14} />
                         </button>
                       </div>
                     ))}
@@ -327,6 +353,8 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                         </div>
 
                         <button
+                          type="button"
+                          disabled={fac.availability_state !== 'reservable'}
                           onClick={() => {
                             onClose();
                             onReserve && onReserve({
@@ -335,28 +363,31 @@ export default function AlternativesModal({ medicine, userLocation, onClose, onR
                                 name: fac.facility_name,
                                 address: fac.facility_address,
                                 phone: fac.phone,
+                                today_hours: fac.today_hours,
                                 latitude: fac.latitude,
                                 longitude: fac.longitude
                               },
                               medicine: {
                                 ...(data.searched_medicine || medicine),
-                                price: fac.unit_price
+                                price: fac.unit_price,
+                                price_per_unit: fac.price_per_unit
                               },
+                              today_hours: fac.today_hours,
                               distance_km: fac.distance_km
                             });
                           }}
                           style={{
-                            background: '#0284c7',
+                            background: fac.availability_state === 'reservable' ? '#0284c7' : '#94a3b8',
                             color: 'white',
                             border: 'none',
                             padding: '10px 18px',
                             borderRadius: '12px',
                             fontWeight: 700,
                             fontSize: '13px',
-                            cursor: 'pointer'
+                            cursor: fac.availability_state === 'reservable' ? 'pointer' : 'not-allowed'
                           }}
                         >
-                          Hold & Navigate
+                          {fac.availability_state === 'reservable' ? 'Hold & Navigate' : 'Call Store'}
                         </button>
                       </div>
                     ))}

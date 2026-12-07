@@ -182,6 +182,9 @@ const searchController = {
         }
       }
       const strengthOptions = [...strengthOptionsMap.values()];
+      const distinctStrengthForms = new Set(
+        strengthOptions.map(o => `${String(o.strength || '').toLowerCase()}|${String(o.form || '').toLowerCase()}`)
+      );
 
       // Expand matched medicines with exact composition+strength+form generic siblings
       await searchIndexService.ensureLoaded();
@@ -444,7 +447,7 @@ const searchController = {
           matched_medicines: allMatchedMeds.length,
           sort: sortMode,
           strength_options: strengthOptions,
-          requires_strength_selection: strengthOptions.length > 1 && !medicineIdFilter && !strengthFilter
+          requires_strength_selection: distinctStrengthForms.size > 1 && !medicineIdFilter && !strengthFilter
         },
         results
       });

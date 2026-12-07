@@ -1,10 +1,4 @@
-const isLocalDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-let API_BASE = '/api/v1';
-
-// If running in Vite dev mode (e.g. port 3000 or 5173), fallback to port 5000 directly if needed
-if (isLocalDev && window.location.port !== '5000') {
-  API_BASE = 'http://localhost:5000/api/v1';
-}
+const API_BASE = '/api/v1';
 
 export const apiClient = {
   getToken() {
@@ -40,29 +34,32 @@ export const apiClient = {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    let url = `${API_BASE}${endpoint}`;
+    const url = `${API_BASE}${endpoint}`;
     let res;
     try {
       res = await fetch(url, { ...options, headers });
     } catch (netErr) {
-      // If primary failed, try direct localhost:5000 fallback
-      if (!url.startsWith('http://localhost:5000')) {
-        url = `http://localhost:5000/api/v1${endpoint}`;
-        res = await fetch(url, { ...options, headers });
-      } else {
-        throw netErr;
-      }
+      const error = new Error(netErr?.message || 'Network error while contacting Swasthya API');
+      error.isNetworkError = true;
+      throw error;
     }
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const errorMsg = data.error?.message || `Request failed with status ${res.status}`;
+    const raw = await res.json().catch(() => ({}));
+    if (!res.ok || raw?.success === false) {
+      const errorMsg = raw.error?.message || raw.message || `Request failed with status ${res.status}`;
       const err = new Error(errorMsg);
-      err.code = data.error?.code;
+      err.code = raw.error?.code;
+      err.details = raw.error?.details;
       err.status = res.status;
       throw err;
     }
-    return data;
+    return raw.data !== undefined && typeof raw.data === 'object' && !Array.isArray(raw.data)
+      ? { success: raw.success, message: raw.message, ...raw.data }
+      : raw;
+  },
+
+  async getMeta() {
+    return this.request('/meta');
   },
 
   // Auth: Username + Password & Google
@@ -125,6 +122,13 @@ export const apiClient = {
     return this.request(`/search/medicines?${query}`);
   },
 
+  async logSearchSelection(query, selectedMedicine, language = 'en') {
+    return this.request('/search/events', {
+      method: 'POST',
+      body: JSON.stringify({ query, selected_medicine: selectedMedicine, language })
+    });
+  },
+
   async suggest(q) {
     return this.request(`/medicines/suggest?q=${encodeURIComponent(q)}`);
   },
@@ -154,16 +158,27 @@ export const apiClient = {
   },
 
   // Reservations
-  async createReservation(facilityId, medicineId, quantity = 1, nickname = '') {
+  async createReservation(facilityId, medicineId, quantity = 1, nickname = '', idempotencyKey = '') {
     return this.request('/reservations', {
       method: 'POST',
       body: JSON.stringify({
         facility_id: facilityId,
         medicine_id: medicineId,
         quantity,
+        idempotency_key: idempotencyKey,
         ...(nickname && nickname.trim() ? { nickname: nickname.trim() } : {})
       })
     });
+  },
+
+  async getReservationById(id, secret = '') {
+    return this.request(`/reservations/${encodeURIComponent(id)}`, {
+      headers: secret ? { 'X-Reservation-Secret': secret } : {}
+    });
+  },
+
+  async lookupReservationByCode(facilityId, code) {
+    return this.request(`/facilities/${encodeURIComponent(facilityId)}/reservations/lookup?code=${encodeURIComponent(code)}`);
   },
 
   async getMyReservations() {
@@ -213,10 +228,10 @@ export const apiClient = {
     });
   },
 
-  async importStockCsv(facilityId, rows) {
+  async importStockCsv(facilityId, rows, verifiedPhysically = false) {
     return this.request(`/facilities/${facilityId}/inventory/import`, {
       method: 'POST',
-      body: JSON.stringify({ rows })
+      body: JSON.stringify({ rows, verified_physically: Boolean(verifiedPhysically) })
     });
   },
 
@@ -242,10 +257,10 @@ export const apiClient = {
     return this.request(`/facilities/${facilityId}/history`);
   },
 
-  async updateFacilityHours(facilityId, hours) {
+  async updateFacilityHours(facilityId, openingHoursPayload) {
     return this.request(`/facilities/${facilityId}/hours`, {
       method: 'PUT',
-      body: JSON.stringify({ hours })
+      body: JSON.stringify(openingHoursPayload?.opening_hours ? openingHoursPayload : { opening_hours: openingHoursPayload })
     });
   },
 
