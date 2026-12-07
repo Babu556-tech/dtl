@@ -2,7 +2,9 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { resetDemoDb, DEMO_URI } = require('./demo-reset');
 
-process.env.MONGODB_URI = DEMO_URI;
+if (process.env.VERCEL !== '1' && process.env.MONGODB_DB !== 'medicine_platform_demo') {
+  process.env.MONGODB_URI = DEMO_URI;
+}
 const constants = require('../config/constants');
 const {
   User, Facility, GenericGroup, Medicine, Inventory,
@@ -39,8 +41,8 @@ function deterministicSecret(tag) {
   return crypto.createHash('sha256').update(`swasthya-demo-secret:${tag}`).digest('hex').slice(0, 48);
 }
 
-async function seedDemo({ disconnect = true, referenceNow = null } = {}) {
-  await resetDemoDb({ disconnect: false });
+async function seedDemo({ disconnect = true, preserveConnection = false, referenceNow = null } = {}) {
+  await resetDemoDb({ disconnect: false, preserveConnection });
 
   const baseTs = referenceNow
     ? new Date(referenceNow)

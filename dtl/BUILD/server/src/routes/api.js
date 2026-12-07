@@ -18,6 +18,8 @@ const { ENABLE_DIAGNOSTICS, IS_DEMO_MODE, CRON_SECRET } = require('../config/con
 const { expireOverdueReservations } = require('../services/reservationService');
 const { runReconciliation } = require('../jobs/reconciler');
 const { runRetentionSweep } = require('../jobs/retention');
+const { seedDemo } = require('../db/demo-seed');
+const { searchIndexService } = require('../services/searchIndexService');
 
 const lookupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 15, namespace: 'lookup' });
 const createHoldRateLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30, namespace: 'reserve' });
@@ -219,6 +221,15 @@ router.post('/maintenance', async (req, res) => {
   }
 
   try {
+    const action = req.query.action || req.body?.action;
+    if (action === 'demo_seed') {
+      if (!IS_DEMO_MODE) {
+        return res.status(403).json({ error: { code: 'DEMO_ONLY', message: 'demo_seed maintenance action is only allowed when DEMO_MODE=true' } });
+      }
+      const seeded = await seedDemo({ disconnect: false, preserveConnection: true });
+      await searchIndexService.buildIndex();
+      return res.json({ success: true, seeded, executed_at: new Date().toISOString() });
+    }
     const expired = await expireOverdueReservations();
     const reconciled = await runReconciliation();
     const retention = await runRetentionSweep();
