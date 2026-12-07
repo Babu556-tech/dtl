@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Link, useParams, useLocation, useNavigate } from 'react-router-dom';
 import {
   PhoneCall, Navigation, Copy, Share2, CalendarPlus, Bell, CheckCircle2,
@@ -11,7 +11,10 @@ import { buildWhatsAppShareUrl, triggerIcsDownload } from '../../lib/icsDownload
 import { useLocalReservations } from '../../hooks/useLocalReservations';
 import { SkeletonList } from '../../components/SkeletonCard';
 import FeedbackModal from './FeedbackModal';
+import type { LocationState } from '../../hooks/useLocationPreference';
 import type { ReservationRecord } from '../../types/domain';
+
+const MapComponent = lazy(() => import('./MapComponent'));
 
 function urlBase64ToUint8Array(base64String: string) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -22,11 +25,14 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
-export default function ReservationDetailPage({ t }: { t: Record<string, string> }) {
+export default function ReservationDetailPage({ t, location: userArea }: { t: Record<string, string>; location?: LocationState }) {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { items: localRefs, save: saveLocal } = useLocalReservations();
+
+  const areaLat = userArea?.lat ?? 12.9298;
+  const areaLng = userArea?.lng ?? 77.5838;
 
   const hashSecret = (location.hash || '').replace(/^#/, '').trim();
   const querySecret = new URLSearchParams(location.search).get('secret') || '';
@@ -40,6 +46,7 @@ export default function ReservationDetailPage({ t }: { t: Record<string, string>
   const [copied, setCopied] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
+  const [showRouteMap, setShowRouteMap] = useState(false);
 
   const [pushStatus, setPushStatus] = useState('');
   const [pushBusy, setPushBusy] = useState(false);
@@ -295,10 +302,60 @@ export default function ReservationDetailPage({ t }: { t: Record<string, string>
               <PhoneCall size={15} aria-hidden="true" /> Call pharmacy
             </a>
           )}
-          <a href={directionsUrl} target="_blank" rel="noreferrer" className="btn-secondary" style={{ flex: '1 1 130px' }}>
-            <Navigation size={15} aria-hidden="true" /> Directions
-          </a>
+          <button
+            type="button"
+            onClick={() => setShowRouteMap(v => !v)}
+            className="btn-secondary"
+            style={{ flex: '1 1 140px' }}
+          >
+            <Navigation size={15} aria-hidden="true" />
+            <span>{showRouteMap ? 'Hide map' : 'Show location & route'}</span>
+          </button>
         </div>
+
+        {showRouteMap && (
+          <div
+            data-testid="reservation-route-map"
+            style={{ marginTop: '8px', display: 'grid', gap: '8px', padding: '10px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #cbd5e1' }}
+          >
+            {reservation.latitude && reservation.longitude ? (
+              <Suspense fallback={<div style={{ padding: '24px', textAlign: 'center', color: '#475569' }}>Loading map...</div>}>
+                <MapComponent
+                  showRoute
+                  userLocation={{ latitude: areaLat, longitude: areaLng }}
+                  facilities={[
+                    {
+                      id: reservation.facility_id,
+                      name: reservation.facility_name,
+                      address: reservation.facility_address,
+                      latitude: reservation.latitude,
+                      longitude: reservation.longitude,
+                      status: 'in_stock'
+                    }
+                  ]}
+                  selectedFacility={{
+                    id: reservation.facility_id,
+                    name: reservation.facility_name,
+                    address: reservation.facility_address,
+                    latitude: reservation.latitude,
+                    longitude: reservation.longitude
+                  }}
+                  height="260px"
+                />
+              </Suspense>
+            ) : (
+              <p style={{ fontSize: '12px', color: '#475569' }}>
+                Coordinates unavailable for this pharmacy; address: {reservation.facility_address}.
+              </p>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '12px', color: '#475569' }}>
+              <span>Blue dot: your selected area · Green pin: {reservation.facility_name}</span>
+              <a href={directionsUrl} target="_blank" rel="noreferrer" style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}>
+                Open turn-by-turn in Google Maps &#8599;
+              </a>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Recovery Link, Share, Calendar (.ics), Web Push */}

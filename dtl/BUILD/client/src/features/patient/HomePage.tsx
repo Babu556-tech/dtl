@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Mic, MicOff, MapPin, Navigation, Clock, ArrowRight,
-  Stethoscope, AlertCircle, RefreshCw, Pill, ShieldCheck, X
+  Stethoscope, AlertCircle, RefreshCw, ShieldCheck, X, Map as MapIcon
 } from 'lucide-react';
 import { apiClient } from '../../services/api';
 import { MEDICINE_CATEGORIES, BENGALURU_AREAS } from '../../lib/pincodes';
@@ -12,6 +12,8 @@ import { SkeletonList } from '../../components/SkeletonCard';
 import type { LocationState } from '../../hooks/useLocationPreference';
 import type { LanguageCode } from '../../types/domain';
 
+const MapComponent = lazy(() => import('./MapComponent'));
+
 interface HomePageProps {
   t: Record<string, string>;
   lang: LanguageCode;
@@ -19,6 +21,7 @@ interface HomePageProps {
   locating: boolean;
   locationError: string;
   onApplyPincode: (pin: string) => Promise<void>;
+  onSelectCoordinates?: (lat: number, lng: number, label?: string) => void;
   onDetectGps: () => void;
 }
 
@@ -39,6 +42,7 @@ export default function HomePage({
   locating,
   locationError,
   onApplyPincode,
+  onSelectCoordinates,
   onDetectGps
 }: HomePageProps) {
   const navigate = useNavigate();
@@ -48,6 +52,12 @@ export default function HomePage({
   const [inputVal, setInputVal] = useState(urlQuery);
   const [pinInput, setPinInput] = useState(location.pincode || '');
   const [showAreaEditor, setShowAreaEditor] = useState(false);
+  const [showMapPicker, setShowMapPicker] = useState(false);
+  const [dismissedErrorPicker, setDismissedErrorPicker] = useState(false);
+  const [draftCoords, setDraftCoords] = useState<{ lat: number; lng: number }>({
+    lat: location.lat,
+    lng: location.lng
+  });
 
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [showSuggest, setShowSuggest] = useState(false);
@@ -56,17 +66,7 @@ export default function HomePage({
   const [voiceHeard, setVoiceHeard] = useState('');
   const [listening, setListening] = useState(false);
 
-  useEffect(() => {
-    if (locationError) {
-      setShowAreaEditor(true);
-    }
-  }, [locationError]);
-
-  useEffect(() => {
-    if (!location.isDefault && !locationError) {
-      setShowAreaEditor(false);
-    }
-  }, [location.isDefault, locationError]);
+  const mapPickerOpen = showMapPicker || (Boolean(locationError) && !dismissedErrorPicker);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -365,7 +365,7 @@ export default function HomePage({
             </span>
             {!location.isDefault && (
               <span className="pill pill-green" style={{ fontSize: '11px', padding: '2px 8px' }}>
-                {location.pincode ? `PIN ${location.pincode}` : 'GPS active'}
+                {location.pincode ? `PIN ${location.pincode}` : location.label === 'Selected on map' ? 'Map active' : 'GPS active'}
               </span>
             )}
             {!location.isDefault && (
@@ -390,13 +390,31 @@ export default function HomePage({
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={onDetectGps}
+              onClick={() => { setDismissedErrorPicker(false); onDetectGps(); }}
               disabled={locating}
               className="btn-secondary"
               style={{ minHeight: '36px', fontSize: '12px', padding: '6px 10px' }}
             >
               <Navigation size={13} aria-hidden="true" />
               <span>{locating ? 'Locating...' : (t.use_gps_btn || 'Use GPS')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftCoords({ lat: location.lat, lng: location.lng });
+                if (mapPickerOpen) {
+                  setShowMapPicker(false);
+                  setDismissedErrorPicker(true);
+                } else {
+                  setShowMapPicker(true);
+                  setDismissedErrorPicker(false);
+                }
+              }}
+              className="btn-secondary"
+              style={{ minHeight: '36px', fontSize: '12px', padding: '6px 10px' }}
+            >
+              <MapIcon size={13} aria-hidden="true" />
+              <span>{mapPickerOpen ? 'Hide map' : 'Pick on map'}</span>
             </button>
             <button
               type="button"
@@ -409,7 +427,7 @@ export default function HomePage({
           </div>
         </div>
 
-        {showAreaEditor && (
+        {(showAreaEditor || Boolean(locationError)) && (
           <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
             <input
               type="text"
@@ -421,7 +439,7 @@ export default function HomePage({
             />
             <button
               type="button"
-              onClick={() => { onApplyPincode(pinInput); setShowAreaEditor(false); }}
+              onClick={() => { onApplyPincode(pinInput); setShowAreaEditor(false); setShowMapPicker(false); setDismissedErrorPicker(true); }}
               className="btn-primary"
             >
               {t.pincode_apply || 'Set Area'}
@@ -431,7 +449,14 @@ export default function HomePage({
                 <button
                   key={a.pincode}
                   type="button"
-                  onClick={() => { setPinInput(a.pincode); onApplyPincode(a.pincode); setShowAreaEditor(false); }}
+                  onClick={() => {
+                    setPinInput(a.pincode);
+                    setDraftCoords({ lat: a.latitude, lng: a.longitude });
+                    onApplyPincode(a.pincode);
+                    setShowAreaEditor(false);
+                    setShowMapPicker(false);
+                    setDismissedErrorPicker(true);
+                  }}
                   className="pill pill-slate"
                   style={{ cursor: 'pointer', minHeight: '32px' }}
                 >
@@ -446,6 +471,66 @@ export default function HomePage({
           <p role="alert" style={{ marginTop: '8px', fontSize: '13px', color: '#92400e', fontWeight: 600 }}>
             {locationError}
           </p>
+        )}
+
+        {mapPickerOpen && (
+          <div
+            data-testid="location-map-picker"
+            style={{
+              marginTop: '12px',
+              padding: '12px',
+              borderRadius: '12px',
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              display: 'grid',
+              gap: '10px'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+                  Tap on the map or drag the blue pin to set your current location
+                </div>
+                <div style={{ fontSize: '12px', color: '#475569' }}>
+                  Coordinates: <strong>{draftCoords.lat.toFixed(4)}, {draftCoords.lng.toFixed(4)}</strong>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onSelectCoordinates) {
+                      onSelectCoordinates(draftCoords.lat, draftCoords.lng, 'Selected on map');
+                    }
+                    setShowMapPicker(false);
+                    setShowAreaEditor(false);
+                    setDismissedErrorPicker(true);
+                  }}
+                  className="btn-primary"
+                  style={{ minHeight: '38px', fontSize: '13px', padding: '6px 14px' }}
+                >
+                  Use this location
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowMapPicker(false); setDismissedErrorPicker(true); }}
+                  className="btn-secondary"
+                  style={{ minHeight: '38px', fontSize: '13px', padding: '6px 12px' }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            <Suspense fallback={<div style={{ padding: '28px', textAlign: 'center', color: '#475569' }}>Loading interactive map...</div>}>
+              <MapComponent
+                pickerMode
+                pickedLocation={draftCoords}
+                onPickLocation={(coords: { lat: number; lng: number }) => setDraftCoords(coords)}
+                height="260px"
+              />
+            </Suspense>
+          </div>
         )}
       </section>
 

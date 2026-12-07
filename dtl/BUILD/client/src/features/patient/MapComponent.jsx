@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap, Circle } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 
 // Create SVG-based custom Leaflet icons
@@ -9,16 +9,17 @@ function createCustomIcon(status, isUser = false) {
       className: 'user-pin',
       html: `
         <div style="
-          width: 20px;
-          height: 20px;
+          width: 22px;
+          height: 22px;
           background: #0284c7;
           border: 3px solid white;
           border-radius: 50%;
-          box-shadow: 0 0 12px rgba(2, 132, 199, 0.6);
+          box-shadow: 0 0 12px rgba(2, 132, 199, 0.65);
         "></div>
       `,
-      iconSize: [20, 20],
-      iconAnchor: [10, 10]
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+      popupAnchor: [0, -12]
     });
   }
 
@@ -43,7 +44,7 @@ function createCustomIcon(status, isUser = false) {
         box-shadow: 0 4px 10px rgba(0,0,0,0.25);
         border: 2px solid white;
       ">
-        <span style="transform: rotate(45deg); font-size: 14px; font-weight: bold;">🏥</span>
+        <span style="transform: rotate(45deg); font-size: 14px; font-weight: bold;">+</span>
       </div>
     `,
     iconSize: [32, 32],
@@ -52,56 +53,102 @@ function createCustomIcon(status, isUser = false) {
   });
 }
 
-function MapUpdater({ center, facilities = [], selectedFacility }) {
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (d) => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function PickerClickHandler({ onPick }) {
+  useMapEvents({
+    click(e) {
+      if (onPick) onPick({ lat: e.latlng.lat, lng: e.latlng.lng });
+    }
+  });
+  return null;
+}
+
+function MapUpdater({ center, facilities = [], selectedFacility, userLocation, showRoute, pickerMode, pickedLocation }) {
   const map = useMap();
 
   useEffect(() => {
-    // 1. If a specific pharmacy is selected, fly straight to its registered location
-    if (selectedFacility) {
-      const fac = selectedFacility.facility || selectedFacility;
-      if (fac.latitude && fac.longitude) {
-        map.flyTo([fac.latitude, fac.longitude], 15, { duration: 1 });
-        return;
-      }
+    if (pickerMode && pickedLocation?.lat && pickedLocation?.lng) {
+      map.panTo([pickedLocation.lat, pickedLocation.lng], { animate: true });
+      return;
     }
 
-    // 2. If single or multiple facilities exist, focus on registered pharmacy
     const validCoords = [];
-    facilities.forEach(item => {
+    facilities.forEach((item) => {
       const fac = item.facility || item;
       if (fac.latitude && fac.longitude) {
         validCoords.push([fac.latitude, fac.longitude]);
       }
     });
 
-    if (validCoords.length === 1) {
-      // Exactly 1 registered pharmacy: zoom directly into its pin
-      map.flyTo(validCoords[0], 15, { duration: 1 });
-    } else if (validCoords.length > 1) {
-      // Multiple pharmacies: fit bounds to encompass registered shops
-      const bounds = L.latLngBounds(validCoords);
-      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
-    } else if (center && center[0] && center[1]) {
-      map.flyTo(center, 14, { duration: 1 });
+    if (showRoute && userLocation?.latitude && userLocation?.longitude && validCoords.length > 0) {
+      const bounds = L.latLngBounds([[userLocation.latitude, userLocation.longitude], ...validCoords]);
+      map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
+      return;
     }
-  }, [center, facilities, selectedFacility, map]);
+
+    if (selectedFacility) {
+      const fac = selectedFacility.facility || selectedFacility;
+      if (fac.latitude && fac.longitude) {
+        map.flyTo([fac.latitude, fac.longitude], 15, { duration: 0.7 });
+        return;
+      }
+    }
+
+    if (validCoords.length === 1) {
+      map.flyTo(validCoords[0], 15, { duration: 0.7 });
+    } else if (validCoords.length > 1) {
+      const bounds = L.latLngBounds(validCoords);
+      map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
+    } else if (center && center[0] && center[1]) {
+      map.flyTo(center, 14, { duration: 0.7 });
+    }
+  }, [center, facilities, selectedFacility, userLocation, showRoute, pickerMode, pickedLocation, map]);
 
   return null;
 }
 
-export default function MapComponent({ userLocation, facilities = [], selectedFacility, onSelectFacility }) {
-  // Always prioritize registered pharmacy location as the default center
+export default function MapComponent({
+  userLocation = null,
+  facilities = [],
+  selectedFacility = null,
+  onSelectFacility = undefined,
+  showRoute = false,
+  pickerMode = false,
+  pickedLocation = null,
+  onPickLocation = undefined,
+  height = '380px'
+}) {
   const firstFac = selectedFacility?.facility || selectedFacility || (facilities.length > 0 ? (facilities[0].facility || facilities[0]) : null);
-  const pharmacyCenter = (firstFac && firstFac.latitude && firstFac.longitude)
-    ? [firstFac.latitude, firstFac.longitude]
-    : (userLocation ? [userLocation.latitude, userLocation.longitude] : [12.9492666, 77.5063543]); // Default to registered Sri Omkara Pharmacy
+  const initialCenter = pickerMode && pickedLocation?.lat && pickedLocation?.lng
+    ? [pickedLocation.lat, pickedLocation.lng]
+    : (firstFac && firstFac.latitude && firstFac.longitude)
+      ? [firstFac.latitude, firstFac.longitude]
+      : (userLocation?.latitude && userLocation?.longitude
+        ? [userLocation.latitude, userLocation.longitude]
+        : [12.9298, 77.5838]);
+
+  const routeTarget = showRoute && firstFac && firstFac.latitude && firstFac.longitude ? firstFac : null;
+  const routeDistanceKm =
+    routeTarget && userLocation?.latitude && userLocation?.longitude
+      ? haversineKm(userLocation.latitude, userLocation.longitude, routeTarget.latitude, routeTarget.longitude).toFixed(1)
+      : null;
 
   return (
-    <div style={{ width: '100%', height: '100%', minHeight: '380px', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,0,0,0.06)' }}>
+    <div style={{ width: '100%', height, minHeight: height, borderRadius: '14px', overflow: 'hidden', border: '1px solid #cbd5e1', position: 'relative' }}>
       <MapContainer
-        center={pharmacyCenter}
-        zoom={14}
-        scrollWheelZoom={false}
+        center={initialCenter}
+        zoom={pickerMode ? 14 : 14}
+        scrollWheelZoom={pickerMode}
         style={{ width: '100%', height: '100%' }}
       >
         <TileLayer
@@ -110,17 +157,71 @@ export default function MapComponent({ userLocation, facilities = [], selectedFa
         />
 
         <MapUpdater
-          center={pharmacyCenter}
+          center={initialCenter}
           facilities={facilities}
           selectedFacility={selectedFacility}
+          userLocation={userLocation}
+          showRoute={showRoute}
+          pickerMode={pickerMode}
+          pickedLocation={pickedLocation}
         />
 
+        {pickerMode && <PickerClickHandler onPick={onPickLocation} />}
+
+        {/* Picker draggable marker */}
+        {pickerMode && pickedLocation?.lat && pickedLocation?.lng && (
+          <Marker
+            position={[pickedLocation.lat, pickedLocation.lng]}
+            icon={createCustomIcon(null, true)}
+            draggable
+            eventHandlers={{
+              dragend: (e) => {
+                const pos = e.target.getLatLng();
+                if (onPickLocation) onPickLocation({ lat: pos.lat, lng: pos.lng });
+              }
+            }}
+          >
+            <Popup>
+              <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>
+                Selected location ({pickedLocation.lat.toFixed(4)}, {pickedLocation.lng.toFixed(4)})
+              </div>
+              <div style={{ fontSize: '11px', color: '#475569' }}>Drag pin or click anywhere on map</div>
+            </Popup>
+          </Marker>
+        )}
+
+        {/* User current area marker (non-picker mode) */}
+        {!pickerMode && userLocation?.latitude && userLocation?.longitude && (
+          <Marker
+            position={[userLocation.latitude, userLocation.longitude]}
+            icon={createCustomIcon(null, true)}
+          >
+            <Popup>
+              <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a' }}>Your selected area</div>
+              {routeDistanceKm !== null && routeTarget && (
+                <div style={{ fontSize: '11px', color: '#0f766e', fontWeight: 600 }}>
+                  ~{routeDistanceKm} km straight-line to {routeTarget.name}
+                </div>
+              )}
+            </Popup>
+          </Marker>
+        )}
+
+        {/* Route Path Line between user area and target pharmacy */}
+        {!pickerMode && showRoute && routeTarget && userLocation?.latitude && userLocation?.longitude && (
+          <Polyline
+            positions={[
+              [userLocation.latitude, userLocation.longitude],
+              [routeTarget.latitude, routeTarget.longitude]
+            ]}
+            pathOptions={{ color: '#0f766e', weight: 4, dashArray: '8 8' }}
+          />
+        )}
+
         {/* Facility Markers */}
-        {facilities.map((item, idx) => {
+        {!pickerMode && facilities.map((item, idx) => {
           const fac = item.facility || item;
           if (!fac.latitude || !fac.longitude) return null;
-
-          const isSelected = selectedFacility && (selectedFacility.id === fac.id || selectedFacility.facility?.id === fac.id);
 
           return (
             <Marker
@@ -136,7 +237,7 @@ export default function MapComponent({ userLocation, facilities = [], selectedFa
                   <div style={{ fontWeight: 700, fontSize: '14px', color: '#0f172a' }}>{fac.name}</div>
                   <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>{fac.address}</div>
 
-                  <div style={{ display: 'flex', gap: '6px', marginTop: '8px', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '6px', marginTop: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <span style={{
                       fontSize: '11px',
                       padding: '2px 8px',
@@ -153,38 +254,40 @@ export default function MapComponent({ userLocation, facilities = [], selectedFa
                   </div>
 
                   <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${fac.latitude},${fac.longitude}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        fontSize: '11px',
-                        background: '#f0fdf4',
-                        color: '#166534',
-                        padding: '4px 8px',
-                        borderRadius: '6px',
-                        textDecoration: 'none',
-                        fontWeight: 700,
-                        border: '1px solid #bbf7d0'
-                      }}
-                    >
-                      📍 Google Maps
-                    </a>
+                    {onSelectFacility && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectFacility(item)}
+                        style={{
+                          fontSize: '11px',
+                          background: '#0f766e',
+                          color: '#ffffff',
+                          padding: '4px 8px',
+                          borderRadius: '6px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          fontWeight: 700
+                        }}
+                      >
+                        Show path on map
+                      </button>
+                    )}
                     <a
                       href={`https://www.google.com/maps/dir/?api=1&destination=${fac.latitude},${fac.longitude}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{
                         fontSize: '11px',
-                        background: '#059669',
-                        color: '#ffffff',
+                        background: '#f8fafc',
+                        color: '#334155',
                         padding: '4px 8px',
                         borderRadius: '6px',
                         textDecoration: 'none',
-                        fontWeight: 700
+                        fontWeight: 600,
+                        border: '1px solid #cbd5e1'
                       }}
                     >
-                      🧭 Directions &rarr;
+                      Google Maps &#8599;
                     </a>
                   </div>
                 </div>

@@ -11,6 +11,8 @@ export default function PharmaciesPage({ t, location }: { t: Record<string, stri
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState('');
   const [showMap, setShowMap] = useState(false);
+  const [selectedMapFac, setSelectedMapFac] = useState<any>(null);
+  const [routeTargetId, setRouteTargetId] = useState<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -64,8 +66,9 @@ export default function PharmaciesPage({ t, location }: { t: Record<string, stri
             <MapComponent
               userLocation={{ latitude: location.lat, longitude: location.lng }}
               facilities={facilities}
-              selectedFacility={null}
-              onSelectFacility={() => {}}
+              selectedFacility={selectedMapFac}
+              showRoute={Boolean(selectedMapFac)}
+              onSelectFacility={(fac: any) => setSelectedMapFac(fac)}
             />
           </Suspense>
         </div>
@@ -96,15 +99,43 @@ export default function PharmaciesPage({ t, location }: { t: Record<string, stri
                     <PhoneCall size={14} aria-hidden="true" /> {fac.phone}
                   </a>
                 )}
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${fac.latitude},${fac.longitude}`}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => setRouteTargetId(prev => (prev === fac.id ? null : fac.id))}
                   className="btn-secondary"
                 >
-                  <Navigation size={14} aria-hidden="true" /> Directions
-                </a>
+                  <Navigation size={14} aria-hidden="true" />
+                  <span>{routeTargetId === fac.id ? 'Hide map' : 'Show location & route'}</span>
+                </button>
               </div>
+
+              {routeTargetId === fac.id && (
+                <div
+                  data-testid={`pharmacy-route-map-${fac.id}`}
+                  style={{ marginTop: '6px', padding: '10px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #cbd5e1', display: 'grid', gap: '8px' }}
+                >
+                  <Suspense fallback={<div style={{ padding: '24px', textAlign: 'center', color: '#475569' }}>Loading map...</div>}>
+                    <MapComponent
+                      showRoute
+                      userLocation={{ latitude: location.lat, longitude: location.lng }}
+                      facilities={[fac]}
+                      selectedFacility={fac}
+                      height="240px"
+                    />
+                  </Suspense>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '12px', color: '#475569' }}>
+                    <span>Blue dot: {location.label} · Green pin: {fac.name} ({fac.distance_km} km)</span>
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${fac.latitude},${fac.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}
+                    >
+                      Open turn-by-turn in Google Maps &#8599;
+                    </a>
+                  </div>
+                </div>
+              )}
             </article>
           ))}
         </div>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, PhoneCall, MapPin, ShieldCheck, AlertCircle, RefreshCw,
-  Map as MapIcon, Flag, Scale, Info, ArrowRight
+  Map as MapIcon, Navigation, Flag, Scale, Info, ArrowRight
 } from 'lucide-react';
 import { apiClient } from '../../services/api';
 import { getTranslatedErrorMessage } from '../../lib/errorMessages';
@@ -44,6 +44,8 @@ export default function MedicineDetailPage({ t, location }: MedicineDetailPagePr
   const [pharmacistNote, setPharmacistNote] = useState('');
 
   const [showMap, setShowMap] = useState(false);
+  const [selectedMapFacility, setSelectedMapFacility] = useState<any>(null);
+  const [routeFacilityId, setRouteFacilityId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
   const [reserveTarget, setReserveTarget] = useState<FacilityAvailabilityRow | null>(null);
@@ -207,8 +209,9 @@ export default function MedicineDetailPage({ t, location }: MedicineDetailPagePr
                   availability_state: a.availability_state,
                   status: a.inventory_status
                 }))}
-                selectedFacility={null}
-                onSelectFacility={() => {}}
+                selectedFacility={selectedMapFacility}
+                showRoute={Boolean(selectedMapFacility)}
+                onSelectFacility={(fac: any) => setSelectedMapFacility(fac)}
               />
             </Suspense>
           </div>
@@ -319,6 +322,15 @@ export default function MedicineDetailPage({ t, location }: MedicineDetailPagePr
                     )}
                     <button
                       type="button"
+                      onClick={() => setRouteFacilityId(prev => (prev === row.facility_id ? null : row.facility_id))}
+                      className="btn-secondary"
+                      style={{ minHeight: '40px', padding: '6px 12px', fontSize: '13px' }}
+                    >
+                      <Navigation size={14} aria-hidden="true" />
+                      <span>{routeFacilityId === row.facility_id ? 'Hide map' : 'Directions'}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => toggleCompare(row.facility_id)}
                       className="btn-secondary"
                       style={{
@@ -354,6 +366,37 @@ export default function MedicineDetailPage({ t, location }: MedicineDetailPagePr
                     </button>
                   )}
                 </div>
+
+                {routeFacilityId === row.facility_id && (
+                  <div
+                    data-testid={`medicine-route-map-${row.facility_id}`}
+                    style={{ padding: '10px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #cbd5e1', display: 'grid', gap: '8px' }}
+                  >
+                    <Suspense fallback={<div style={{ padding: '24px', textAlign: 'center', color: '#475569' }}>Loading map...</div>}>
+                      <MapComponent
+                        showRoute
+                        userLocation={{ latitude: location.lat, longitude: location.lng }}
+                        facilities={[{ ...row.facility, status: row.inventory_status }]}
+                        selectedFacility={row.facility}
+                        height="240px"
+                      />
+                    </Suspense>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '12px', color: '#475569' }}>
+                      <span>
+                        Blue dot: {location.label} · Green pin: {row.facility.name}
+                        {row.distance_km !== null ? ` (${row.distance_km} km)` : ''}
+                      </span>
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&destination=${row.facility.latitude},${row.facility.longitude}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ color: '#0f766e', fontWeight: 700, textDecoration: 'underline' }}
+                      >
+                        Open turn-by-turn in Google Maps &#8599;
+                      </a>
+                    </div>
+                  </div>
+                )}
               </article>
             );
           })}

@@ -22,7 +22,7 @@ const AdminView = lazy(() => import('../features/admin/AdminView'));
 export default function App() {
   const navigate = useNavigate();
   const { lang, setLang, t } = useLanguage();
-  const { location, locating, locationError, applyPincodeOrArea, detectGps } = useLocationPreference();
+  const { location, locating, locationError, applyPincodeOrArea, setManualCoordinates, detectGps } = useLocationPreference();
   const online = useOnlineStatus();
   const [user, setUser] = useState<any>(() => apiClient.getUser());
 
@@ -57,6 +57,7 @@ export default function App() {
             locating={locating}
             locationError={locationError}
             onApplyPincode={applyPincodeOrArea}
+            onSelectCoordinates={setManualCoordinates}
             onDetectGps={detectGps}
           />
         )}
@@ -71,6 +72,7 @@ export default function App() {
             locating={locating}
             locationError={locationError}
             onApplyPincode={applyPincodeOrArea}
+            onSelectCoordinates={setManualCoordinates}
             onDetectGps={detectGps}
           />
         )}
@@ -89,11 +91,11 @@ export default function App() {
       />
       <Route
         path="/r/:id"
-        element={withShell(<ReservationDetailPage t={t} />)}
+        element={withShell(<ReservationDetailPage t={t} location={location} />)}
       />
       <Route
         path="/reservations/:id"
-        element={withShell(<ReservationDetailPage t={t} />)}
+        element={withShell(<ReservationDetailPage t={t} location={location} />)}
       />
       <Route
         path="/more"
