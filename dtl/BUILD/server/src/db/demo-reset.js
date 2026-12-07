@@ -10,7 +10,13 @@ if (!process.env.JWT_SECRET) {
 const DEMO_URI = process.env.DEMO_MONGODB_URI || 'mongodb://127.0.0.1:27017/medicine_platform_demo';
 
 async function resetDemoDb({ disconnect = true } = {}) {
-  if (!DEMO_URI.endsWith('/medicine_platform_demo')) {
+  let dbPath = '';
+  try {
+    dbPath = new URL(DEMO_URI.replace(/^mongodb\+srv:/, 'https:').replace(/^mongodb:/, 'http:')).pathname;
+  } catch {
+    dbPath = DEMO_URI.split('?')[0];
+  }
+  if (!dbPath.endsWith('/medicine_platform_demo')) {
     throw new Error(`[SAFETY] Refusing to reset non-demo database: ${DEMO_URI}`);
   }
   if (mongoose.connection.readyState === 1) {
