@@ -1,7 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
-  "installCommand": "npm install && npm install --prefix dtl/BUILD && npm install --prefix dtl/BUILD/server && npm install --prefix dtl/BUILD/client",
+  "framework": null,
+  "installCommand": "npm install && npm install --prefix dtl/BUILD && npm install --prefix dtl/BUILD/server && npm install --include=dev --prefix dtl/BUILD/client",
   "buildCommand": "npm run build:client --prefix dtl/BUILD",
   "outputDirectory": "dtl/BUILD/client/dist",
   "regions": ["bom1"],
@@ -38,3 +39,4 @@
     }
   ]
 }
+
