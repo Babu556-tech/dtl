@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { translations } from '../../client/src/shared/translations.js';
+import { translations } from '../../client/src/i18n/translations.js';
 
 const langs = Object.keys(translations);
 assert.deepEqual(langs.sort(), ['en', 'hi', 'kn'], 'Expected exact languages en, hi, kn');

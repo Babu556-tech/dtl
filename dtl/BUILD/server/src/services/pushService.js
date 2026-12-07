@@ -52,3 +52,4 @@ module.exports = {
   getVapidPublicKey,
   sendReservationPush
 };
+

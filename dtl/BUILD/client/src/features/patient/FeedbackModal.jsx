@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { apiClient } from '../../shared/api';
+import { apiClient } from '../../services/api';
 import { X, ThumbsUp, ThumbsDown, Star, CheckCircle, Shield } from 'lucide-react';
 
 export default function FeedbackModal({ facility, reservation, onClose, onSuccess, t }) {

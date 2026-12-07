@@ -118,7 +118,7 @@ async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
 
   try {
-    // 1. Desktop Viewport 1280x800: Search -> Strength Selector -> Compare -> Hold -> Cross-device link
+    // 1. Desktop Viewport 1280x800: Home -> Search -> Medicine Detail -> Reserve -> Cross-device link -> Cancel recovery
     const desktopCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await desktopCtx.newPage();
     page.setDefaultTimeout(8000);
@@ -130,16 +130,18 @@ async function main() {
     console.log('2. Searching paracetamol...');
     await page.fill('#patient-medicine-search', 'paracetamol');
     await page.click('button:has-text("Search")');
-    await page.waitForSelector('[data-testid="strength-selector"]');
-    // Select 650mg strength
-    await page.click('button:has-text("Dolo 650")');
-    await page.waitForSelector('[data-testid="search-result-card"]');
+    await page.waitForSelector('[data-testid="medicine-search-card"]');
     await page.screenshot({ path: path.join(screenshotsDir, 'phase3-patient-search-desktop.png'), fullPage: false });
 
-    console.log('3. Placing 4-hour hold...');
-    await page.locator('button:has-text("Lock 4-Hr Pass")').first().click();
+    console.log('3. Opening Dolo 650 detail & placing reservation...');
+    await page.locator('[data-testid="medicine-search-card"]:has-text("Dolo 650")').first().click();
+    await page.waitForSelector('[data-testid="pharmacy-availability-card"]');
+    await page.waitForSelector('[data-testid="stock-status-pill"]');
+    await page.waitForSelector('[data-testid="freshness-pill"]');
+
+    await page.locator(`[data-testid="reserve-btn-${fac1Id}"]`).click();
     await page.fill('#res-nickname-input', 'PlaywrightUser');
-    await page.click('[role="dialog"] button.btn-primary');
+    await page.click('[role="dialog"] button[type="submit"]');
     await page.waitForSelector('[data-testid="pickup-code-display"]');
     const codeText = (await page.textContent('[data-testid="pickup-code-display"]')).trim();
     assert.match(codeText, /^\d{6}$/);
@@ -147,37 +149,44 @@ async function main() {
     assert.ok(passHref && passHref.startsWith('/r/'));
     await page.screenshot({ path: path.join(screenshotsDir, 'phase3-hold-confirm-desktop.png'), fullPage: false });
 
-    console.log('4. Verifying secret link on isolated device context...');
+    console.log('4. Verifying secret link on isolated device context + cancel recovery...');
     const otherDeviceCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const otherPage = await otherDeviceCtx.newPage();
     otherPage.setDefaultTimeout(8000);
     await otherPage.goto(`${origin}${passHref}`, { waitUntil: 'domcontentloaded' });
-    await otherPage.waitForSelector('[data-testid="hold-pass-card"]');
-    const remoteContent = await otherPage.textContent('[data-testid="hold-pass-card"]');
-    assert.ok(remoteContent.includes(codeText), 'Shared secret link must display matching pickup code on another device');
+    await otherPage.waitForSelector('[data-testid="pickup-code-display"]');
+    const remoteCode = (await otherPage.textContent('[data-testid="pickup-code-display"]')).trim();
+    assert.equal(remoteCode, codeText, 'Shared secret link must display matching pickup code on another device');
+    await otherPage.click('[data-testid="cancel-reservation-btn"]');
+    await otherPage.waitForSelector('[data-testid="find-another-pharmacy-btn"]');
     await otherDeviceCtx.close();
 
     await desktopCtx.close();
 
-    // 2. Mobile Viewport 375x812: Search + Symptom screen
-    console.log('5. Verifying mobile 375x812...');
-    const mobileCtx = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    // 2. Mobile Viewport 360x800 (baseline) & 375x812: Search, overflow=0, Symptom guardrail
+    console.log('5. Verifying mobile 360x800 & 375x812...');
+    const mobileCtx = await browser.newContext({ viewport: { width: 360, height: 800 } });
     const mPage = await mobileCtx.newPage();
     mPage.setDefaultTimeout(8000);
     await mPage.goto(origin, { waitUntil: 'domcontentloaded' });
     await mPage.waitForSelector('#patient-medicine-search');
+    const overflow360Home = await mPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(overflow360Home, false, 'No horizontal overflow at 360px home');
+
     await mPage.fill('#patient-medicine-search', 'dolo650');
     await mPage.press('#patient-medicine-search', 'Enter');
-    await mPage.waitForSelector('[data-testid="search-result-card"]');
+    await mPage.waitForSelector('[data-testid="medicine-search-card"]');
+    const overflow360Results = await mPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(overflow360Results, false, 'No horizontal overflow at 360px search results');
     await mPage.screenshot({ path: path.join(screenshotsDir, 'phase3-patient-search-mobile.png'), fullPage: false });
 
     await mPage.fill('#patient-medicine-search', 'fever');
     await mPage.press('#patient-medicine-search', 'Enter');
-    await mPage.waitForSelector('[data-testid="ask-pharmacist-category"]');
+    await mPage.waitForSelector('[data-testid="ask-pharmacist-panel"]');
     await mPage.screenshot({ path: path.join(screenshotsDir, 'phase3-ask-pharmacist-mobile.png'), fullPage: false });
     await mobileCtx.close();
 
-    console.log('✅ Phase 3 Playwright E2E passed at 1280x800 and 375x812! Code verified:', codeText);
+    console.log('✅ Patient Playwright E2E passed at 1280x800 and 360x800! Code verified:', codeText);
   } finally {
     await browser.close();
     await Reservation.deleteMany({ facility_id: { $in: [fac1Id, fac2Id] } });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { apiClient } from '../../shared/api';
+import { apiClient } from '../../services/api';
 import { X, AlertOctagon, CheckCircle } from 'lucide-react';
 
 export default function ReportModal({ facility, medicine, onClose, onSuccess }) {

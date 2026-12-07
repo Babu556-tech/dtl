@@ -325,3 +325,4 @@ if (FULL_DEMO_CATALOG.length !== 90) {
 }
 
 module.exports = { DEMO_MEDICINES: FULL_DEMO_CATALOG };
+

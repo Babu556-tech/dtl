@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { apiClient } from '../../shared/api';
-import { getTranslatedErrorMessage } from '../../shared/errorMessages';
+import { apiClient } from '../../services/api';
+import { getTranslatedErrorMessage } from '../../lib/errorMessages';
 import ExcelUploadModal from './ExcelUploadModal';
 import {
   Building2, Search, Plus, Trash2, CheckCircle2, Clock,

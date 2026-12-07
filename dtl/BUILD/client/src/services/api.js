@@ -37,7 +37,7 @@ export const apiClient = {
     const url = `${API_BASE}${endpoint}`;
     let res;
     try {
-      res = await fetch(url, { ...options, headers });
+      res = await fetch(url, { credentials: 'include', ...options, headers });
     } catch (netErr) {
       const error = new Error(netErr?.message || 'Network error while contacting Swasthya API');
       error.isNetworkError = true;
@@ -107,7 +107,10 @@ export const apiClient = {
     return data;
   },
 
-  logout() {
+  async logout() {
+    try {
+      await this.request('/auth/logout', { method: 'POST' });
+    } catch {}
     this.setToken(null);
     this.setUser(null);
   },
@@ -131,6 +134,11 @@ export const apiClient = {
 
   async suggest(q) {
     return this.request(`/medicines/suggest?q=${encodeURIComponent(q)}`);
+  },
+
+  async getMedicineById(medicineId, params = {}) {
+    const query = new URLSearchParams(params).toString();
+    return this.request(`/medicines/${encodeURIComponent(medicineId)}${query ? `?${query}` : ''}`);
   },
 
   async getAlternatives(medicineId, lat, lng) {
@@ -183,6 +191,28 @@ export const apiClient = {
 
   async getMyReservations() {
     return this.request('/me/reservations');
+  },
+
+  getReservationIcsUrl(id, secret = '') {
+    return `${API_BASE}/reservations/${encodeURIComponent(id)}/ics${secret ? `?secret=${encodeURIComponent(secret)}` : ''}`;
+  },
+
+  async getPushPublicKey() {
+    return this.request('/push/vapid-public-key');
+  },
+
+  async subscribePush(reservationId, secret, subscription) {
+    return this.request('/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ reservation_id: reservationId, secret, subscription })
+    });
+  },
+
+  async unsubscribePush(endpoint) {
+    return this.request('/push/unsubscribe', {
+      method: 'DELETE',
+      body: JSON.stringify({ endpoint })
+    });
   },
 
   async cancelReservation(id, secret) {
@@ -373,5 +403,32 @@ export const apiClient = {
 
   async getAuditLogs() {
     return this.request('/admin/audit-logs');
+  },
+
+  async listStaffRequests(status = '') {
+    const query = status ? `?status=${encodeURIComponent(status)}` : '';
+    return this.request(`/admin/staff-requests${query}`);
+  },
+
+  async reviewStaffRequest(id, decision) {
+    return this.request(`/admin/staff-requests/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ decision })
+    });
+  },
+
+  async listStaffUsers() {
+    return this.request('/admin/users');
+  },
+
+  async resetUserPassword(userId, newPassword) {
+    return this.request(`/admin/users/${encodeURIComponent(userId)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword })
+    });
+  },
+
+  async listAdminFeedback() {
+    return this.request('/admin/feedback');
   }
 };

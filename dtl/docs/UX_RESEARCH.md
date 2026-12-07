@@ -47,3 +47,4 @@ This document explicitly separates **documented external/regulatory findings** f
 2. **Dual Label Separation (`Stock Status · Freshness`):** Assuming low-literacy users quickly grasp `"Check by phone · Last verified 30 hours ago"` without expecting guaranteed stock.
 3. **Anonymous Link Recovery (`/r/:id#secret`):** Assuming walk-in patients can copy, WhatsApp-share, or bookmark their private reservation link on their phone without losing their pickup code across sessions.
 4. **Staff `"Verify unchanged"` Batch Flow:** Assuming PHC/Jan Aushadhi clerks can review and confirm 10 unchanged stock rows in under 60 seconds during a shift check.
+

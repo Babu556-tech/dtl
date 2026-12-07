@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { apiClient } from '../../shared/api';
-import { getTranslatedErrorMessage } from '../../shared/errorMessages';
+import { apiClient } from '../../services/api';
+import { getTranslatedErrorMessage } from '../../lib/errorMessages';
 import AnalyticsGraphView from './AnalyticsGraphView';
 import {
   ShieldAlert, RefreshCw, BarChart3, ShieldCheck, ChevronDown, ChevronRight

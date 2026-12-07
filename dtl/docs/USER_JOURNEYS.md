@@ -46,3 +46,4 @@ Mapped across Patient (`360×800` mobile baseline), Pharmacy Staff (`/staff`), a
 1. **Unlisted Route:** Accessed directly at `/admin` (never shown in patient navigation).
 2. **Facility & Staff Governance:** Review pending facility onboarding & staff join requests, approve/verify or suspend facilities, and trigger staff password resets (every action audited).
 3. **Quality & Trust Oversight:** Surface weakest inventory-quality facilities (e.g., F2 stale % drill-down), triage open patient stock reports (`open -> resolved/dismissed`), inspect feedback logs + reliability tiers (`Insufficient evidence <3`, `Limited feedback 3–9`, `Established feedback >=10`), inspect real `SearchEvent` demand & `Reservation` funnel analytics, and browse the immutable audit trail.
+

@@ -69,7 +69,7 @@ async function main() {
 
     await page.fill('#patient-medicine-search', 'dolo');
     await page.press('#patient-medicine-search', 'Enter');
-    await page.waitForSelector('[data-testid="strength-selector"]');
+    await page.waitForSelector('[data-testid="medicine-search-card"]');
     await page.screenshot({ path: path.join(screenshotsDir, 'phase6-demo-banner-desktop.png'), fullPage: false });
 
     const axeResults = await new AxeBuilder({ page })
@@ -82,20 +82,24 @@ async function main() {
     }
     assert.equal(seriousOrCritical.length, 0, 'Expected 0 serious or critical axe-core WCAG violations');
 
-    // Target-size check (primary buttons >= 44px height, interactive targets >= 24px)
+    // Target-size check (primary buttons >= 44px height)
     const primaryBoxes = await page.locator('button.btn-primary').evaluateAll(els =>
       els.map(el => el.getBoundingClientRect().height).filter(h => h > 0)
     );
     assert.ok(primaryBoxes.every(h => h >= 43.5), `Primary buttons must meet 44px target height: ${primaryBoxes}`);
 
-    // Privacy Notice page check
-    await page.click('button:has-text("Privacy Notice")');
+    // More -> Privacy Notice page check
+    await page.click('a:has-text("More")');
+    await page.click('a:has-text("Privacy Notice")');
     await page.waitForSelector('section[aria-label="Privacy Notice"]');
     await page.screenshot({ path: path.join(screenshotsDir, 'phase6-privacy-desktop.png'), fullPage: false });
 
-    // Mobile screenshot
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.click('button:has-text("Back to Search")');
+    // Mobile 360x800 screenshot + zero horizontal overflow
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.click('a:has-text("Back to Search")');
+    await page.waitForSelector('#patient-medicine-search');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(overflow, false, 'Zero horizontal overflow at 360x800');
     await page.screenshot({ path: path.join(screenshotsDir, 'phase6-demo-mobile.png'), fullPage: false });
 
     await ctx.close();

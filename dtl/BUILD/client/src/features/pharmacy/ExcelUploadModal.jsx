@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { apiClient } from '../../shared/api';
-import { getTranslatedErrorMessage } from '../../shared/errorMessages';
+import { apiClient } from '../../services/api';
+import { getTranslatedErrorMessage } from '../../lib/errorMessages';
 import { FileSpreadsheet, Upload, CheckCircle2, AlertCircle, X, Download, ArrowRight } from 'lucide-react';
 
 export default function ExcelUploadModal({ facilityId, onClose, onSuccess }) {
