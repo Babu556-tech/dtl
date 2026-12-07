@@ -21,68 +21,18 @@ async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
 
   try {
-    // 1. Voice Search Audio Tests (Unsupported + Supported/Denied/Empty/Success/Stop)
-    const audioCtx = await browser.newContext({ viewport: { width: 375, height: 812 } });
-    const page = await audioCtx.newPage();
-    page.on('pageerror', (e) => {
+    // 1. Verify no voice/audio controls render and text search works cleanly
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const p2 = await ctx.newPage();
+    p2.on('pageerror', (e) => {
       throw new Error(`Page error: ${e.message}`);
     });
 
-    // 1a. Unsupported browser: no fake mic button, fallback note visible, text search works
-    await page.addInitScript(() => {
-      delete window.SpeechRecognition;
-      delete window.webkitSpeechRecognition;
-    });
-    await page.goto(origin, { waitUntil: 'networkidle' });
-    assert.equal(await page.locator('[data-testid="voice-search-btn"]').count(), 0, 'Mic button must stay hidden when SpeechRecognition is unsupported');
-    await page.waitForSelector('[data-testid="voice-unsupported-note"]');
-    await page.fill('#patient-medicine-search', 'paracetamol');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await page.waitForSelector('[data-testid="medicine-search-card"]');
-
-    // 1b. Supported browser: permission denied, empty speech, valid speech, start/stop toggle
-    const audioCtx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const p2 = await audioCtx2.newPage();
-    await p2.addInitScript(() => {
-      window.__speechMode = 'deny';
-      window.SpeechRecognition = class MockRec {
-        start() {
-          this.onstart?.();
-          if (window.__speechMode === 'deny') {
-            this.onerror?.({ error: 'not-allowed' });
-          } else if (window.__speechMode === 'empty') {
-            this.onresult?.({ results: [[{ transcript: '   ' }]] });
-          } else if (window.__speechMode === 'ok') {
-            this.onresult?.({ results: [[{ transcript: 'Dolo 650' }]] });
-          }
-          // 'hang' stays listening until stop() is called
-        }
-        stop() {
-          this.onend?.();
-        }
-        abort() {
-          this.onend?.();
-        }
-      };
-    });
     await p2.goto(origin, { waitUntil: 'networkidle' });
-    await p2.click('[data-testid="voice-search-btn"]');
-    await p2.waitForSelector('[data-testid="voice-error-banner"]');
-
-    await p2.evaluate(() => { window.__speechMode = 'empty'; });
-    await p2.click('[data-testid="voice-search-btn"]');
-    await p2.waitForSelector('[data-testid="voice-error-banner"]');
-
-    await p2.evaluate(() => { window.__speechMode = 'hang'; });
-    await p2.click('[data-testid="voice-search-btn"]');
-    await p2.waitForSelector('[data-testid="voice-listening-status"]');
-    await p2.click('[data-testid="voice-search-btn"]'); // stop cleanly
-    assert.equal(await p2.locator('[data-testid="voice-listening-status"]').count(), 0);
-
-    await p2.evaluate(() => { window.__speechMode = 'ok'; });
-    await p2.click('[data-testid="voice-search-btn"]');
-    await p2.waitForSelector('[data-testid="voice-confirm-banner"]');
-    assert.equal(await p2.inputValue('#patient-medicine-search'), 'Dolo 650');
+    assert.equal(await p2.locator('[data-testid="voice-search-btn"]').count(), 0, 'No voice search button should exist');
+    await p2.fill('#patient-medicine-search', 'paracetamol');
+    await p2.getByRole('button', { name: 'Search', exact: true }).click();
+    await p2.waitForSelector('[data-testid="medicine-search-card"]');
 
     // 2. Diagnostic Services Patient Flow + Axe WCAG Check at 360x800
     await p2.setViewportSize({ width: 360, height: 800 });

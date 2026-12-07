@@ -1,12 +1,11 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Volume2, Square, PhoneCall, Navigation, Scale,
+  ArrowLeft, PhoneCall, Navigation, Scale,
   CalendarPlus, CheckCircle2, AlertCircle, Clock, ShieldCheck, ExternalLink, Info, X
 } from 'lucide-react';
 import { apiClient } from '../../services/api';
 import { SkeletonList } from '../../components/SkeletonCard';
-import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import type { LocationState } from '../../hooks/useLocationPreference';
 import type { LanguageCode } from '../../types/domain';
 
@@ -16,7 +15,7 @@ const APPT_STORAGE_KEY = 'swasthya_diag_appointments';
 
 interface ServiceDetailPageProps {
   t: Record<string, string>;
-  lang: LanguageCode;
+  lang?: LanguageCode;
   location: LocationState;
 }
 
@@ -30,9 +29,8 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   STALE: { label: 'Stale (>48h) — Call facility', cls: 'pill pill-amber' }
 };
 
-export default function ServiceDetailPage({ t, lang, location }: ServiceDetailPageProps) {
+export default function ServiceDetailPage({ t, location }: ServiceDetailPageProps) {
   const { id } = useParams();
-  const { supported: ttsSupported, speaking, audioError, speak, stop } = useSpeechSynthesis();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -85,16 +83,6 @@ export default function ServiceDetailPage({ t, lang, location }: ServiceDetailPa
       if (prev.length >= 3) return [...prev.slice(1), facId];
       return [...prev, facId];
     });
-  };
-
-  const handleToggleAudio = () => {
-    if (!service) return;
-    if (speaking) {
-      stop();
-      return;
-    }
-    const text = `${service.name}. ${service.shortDescription} ${service.fullDescription} Preparation: ${service.preparation} Fasting: ${service.fastingRequirement}`;
-    speak(text, lang);
   };
 
   const handleSubmitAppointment = async (e: React.FormEvent) => {
@@ -162,30 +150,11 @@ export default function ServiceDetailPage({ t, lang, location }: ServiceDetailPa
 
   return (
     <div style={{ display: 'grid', gap: '18px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+      <div>
         <Link to="/services" className="btn-secondary" style={{ minHeight: '38px', padding: '6px 12px', fontSize: '13px' }}>
           <ArrowLeft size={15} aria-hidden="true" /> All Diagnostic Services
         </Link>
-
-        {ttsSupported && (
-          <button
-            type="button"
-            data-testid="service-audio-toggle"
-            onClick={handleToggleAudio}
-            className="btn-secondary"
-            style={{ minHeight: '38px', padding: '6px 12px', fontSize: '13px' }}
-          >
-            {speaking ? <Square size={14} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-            <span>{speaking ? (t.services_stop_audio || 'Stop audio') : (t.services_listen || 'Listen')}</span>
-          </button>
-        )}
       </div>
-
-      {audioError && (
-        <p role="status" style={{ fontSize: '12px', color: '#92400e', fontWeight: 600 }}>
-          {audioError}
-        </p>
-      )}
 
       {/* Compact Patient Summary (concise overview + quick prep; deeper info expandable) */}
       <section className="card-surface" style={{ padding: '18px', display: 'grid', gap: '12px' }}>
