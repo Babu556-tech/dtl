@@ -3,20 +3,22 @@ const mongoose = require('mongoose');
 const { resetDemoDb, DEMO_URI } = require('./demo-reset');
 
 process.env.MONGODB_URI = DEMO_URI;
-require('../config/constants');
+const constants = require('../config/constants');
 const {
   User, Facility, GenericGroup, Medicine, Inventory,
-  Reservation, Feedback, Report, SearchEvent, AuditLog
+  Reservation, Feedback, Report, SearchEvent, AuditLog, StaffJoinRequest
 } = require('./mongo');
+const { DEMO_MEDICINES } = require('./demo-catalog');
 const { hashAccessSecret } = require('../services/reservationService');
 
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
+// Deterministic scrypt hashing (zero Math.random)
+function hashDeterministicPassword(password, saltSeed) {
+  const salt = crypto.createHash('sha256').update(`swasthya-demo-salt:${saltSeed}`).digest('hex').slice(0, 32);
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return `${salt}:${hash}`;
 }
 
-function makeHours(is24x7, open = '08:30', close = '22:00', sunClosed = false) {
+function makeHours(is24x7, open = '08:00', close = '21:00', sunClosed = false) {
   if (is24x7) return { timezone: 'Asia/Kolkata', is_24x7: true };
   return {
     timezone: 'Asia/Kolkata',
@@ -27,345 +29,460 @@ function makeHours(is24x7, open = '08:30', close = '22:00', sunClosed = false) {
     thu: { open, close, closed: false },
     fri: { open, close, closed: false },
     sat: { open, close, closed: false },
-    sun: { open: '09:30', close: '14:00', closed: sunClosed }
+    sun: { open: '09:00', close: '14:00', closed: sunClosed }
   };
 }
 
-// 30 distinct molecules × 3 variants each = 90 catalog medicines (exact branded + Jan Aushadhi + FDC + alternate strengths/forms)
-const MOLECULE_CATALOG = [
-  ['paracetamol', 'Paracetamol', 'Analgesic & Antipyretic', 'Dolo', 'Calpol', 'ಜ್ವರ', 'डोलो', '650mg', '500mg', 'tablet', 'tablet', 30, 10, false],
-  ['azithromycin', 'Azithromycin', 'Macrolide Antibiotic', 'Azithral', 'Azee', 'ಅಜಿತ್ರಾಲ್', 'अज़िथ्रल', '500mg', '250mg', 'tablet', 'tablet', 119, 32, true],
-  ['coamoxiclav', 'Amoxicillin + Clavulanic Acid', 'Beta-Lactam Antibiotic FDC', 'Augmentin Duo', 'Moxikind CV', 'ಆಗ್ಮೆಂಟಿನ್', 'ऑगमेंटिन', '500mg+125mg', '250mg+125mg', 'tablet', 'tablet', 200, 58, true],
-  ['metformin', 'Metformin', 'Anti-Diabetic', 'Glycomet', 'Obimet', 'ಮೆಟ್‌ಫಾರ್ಮಿನ್', 'मेटफॉर्मिन', '500mg', '850mg', 'tablet', 'tablet', 24, 9, true],
-  ['amoxicillin', 'Amoxicillin', 'Penicillin Antibiotic', 'Mox', 'Novamox', 'ಅಮಾಕ್ಸಿಸಿಲಿನ್', 'अमॉक्सिसिलिन', '500mg', '250mg', 'capsule', 'capsule', 85, 22, true],
-  ['cetirizine', 'Cetirizine', 'Antihistamine', 'Cetzine', 'Okacet', 'ಸೆಟಿರಿಜಿನ್', 'सेटिरिज़िन', '10mg', '5mg', 'tablet', 'tablet', 20, 6, false],
-  ['omeprazole', 'Omeprazole', 'Proton Pump Inhibitor', 'Omez', 'Ocid', 'ಒಮೆಪ್ರಜೋಲ್', 'ओमेप्राज़ोल', '20mg', '40mg', 'capsule', 'capsule', 56, 12, false],
-  ['amlodipine', 'Amlodipine', 'Calcium Channel Blocker', 'Amlong', 'Stamlo', 'ಅಮ್ಲೋಡಿಪಿನ್', 'अम्लोडिपाइन', '5mg', '10mg', 'tablet', 'tablet', 32, 9, true],
-  ['atorvastatin', 'Atorvastatin', 'Statin', 'Atorva', 'Lipvas', 'ಅಟೋರ್ವಾಸ್ಟಾಟಿನ್', 'एटोरवास्टेटिन', '10mg', '20mg', 'tablet', 'tablet', 68, 16, true],
-  ['pantoprazole', 'Pantoprazole', 'PPI Antacid', 'Pan', 'Pantocid', 'ಪ್ಯಾಂಟೊಪ್ರಜೋಲ್', 'पैंटोप्राज़ोल', '40mg', '20mg', 'tablet', 'tablet', 145, 28, false],
-  ['losartan', 'Losartan', 'ARB Antihypertensive', 'Losar', 'Repace', 'ಲೋಸಾರ್ಟನ್', 'लोसार्टन', '50mg', '25mg', 'tablet', 'tablet', 64, 15, true],
-  ['telmisartan', 'Telmisartan', 'ARB Antihypertensive', 'Telma', 'Tazloc', 'ಟೆಲ್ಮಿಸಾರ್ಟನ್', 'टेल्मिसार्टन', '40mg', '80mg', 'tablet', 'tablet', 110, 24, true],
-  ['glimepiride', 'Glimepiride', 'Sulfonylurea', 'Amaryl', 'Glimestar', 'ಗ್ಲಿಮೆಪಿರೈಡ್', 'ग्लिमेपिराइड', '2mg', '1mg', 'tablet', 'tablet', 95, 20, true],
-  ['salbutamol', 'Salbutamol', 'Bronchodilator', 'Asthalin', 'Ventolin', 'ಅಸ್ತಲಿನ್', 'अस्थालिन', '100mcg', '200mcg', 'inhaler', 'inhaler', 145, 55, true],
-  ['ors', 'Oral Rehydration Salts', 'Electrolyte', 'Electral', 'Walyte', 'ಓಆರ್‌ಎಸ್', 'ओआरएस', '21.8g', '4.3g', 'powder', 'powder', 22, 10, false],
-  ['ibuprofen', 'Ibuprofen', 'NSAID Analgesic', 'Brufen', 'Ibugesic', 'ಬ್ರೂಫೆನ್', 'ब्रूफेन', '400mg', '200mg', 'tablet', 'tablet', 26, 8, false],
-  ['cefixime', 'Cefixime', 'Cephalosporin Antibiotic', 'Taxim-O', 'Zifi', 'ಸೆಫಿಕ್ಸಿಮ್', 'सेफिक्साइम', '200mg', '100mg', 'tablet', 'tablet', 108, 34, true],
-  ['ciprofloxacin', 'Ciprofloxacin', 'Fluoroquinolone', 'Ciplox', 'Cifran', 'ಸಿಪ್ರೋಫ್ಲೋಕ್ಸಾಸಿನ್', 'सिप्रोफ्लोक्सासिन', '500mg', '250mg', 'tablet', 'tablet', 45, 14, true],
-  ['levocetirizine', 'Levocetirizine', 'Antihistamine', 'Levocet', 'Xyzal', 'ಲಿವೋಸೆಟಿರಿಜಿನ್', 'लेवोसेटिरिज़िन', '5mg', '2.5mg/5ml', 'tablet', 'syrup', 48, 12, false],
-  ['montelukast_levo', 'Montelukast + Levocetirizine', 'Respiratory FDC', 'Montair LC', 'Telekast L', 'ಮಾಂಟೇರ್ ಎಲ್ಸಿ', 'मोंटेयर एलसी', '10mg+5mg', '4mg+2.5mg', 'tablet', 'tablet', 198, 42, true],
-  ['ondansetron', 'Ondansetron', 'Antiemetic', 'Emeset', 'Vomikind', 'ಎಮೆಸೆಟ್', 'एमेसेट', '4mg', '8mg', 'tablet', 'tablet', 52, 14, true],
-  ['ranitidine', 'Famotidine', 'H2 Blocker', 'Famocid', 'Topcid', 'ಫ್ಯಾಮೋಸಿಡ್', 'फैमोसिड', '20mg', '40mg', 'tablet', 'tablet', 18, 7, false],
-  ['aspirin', 'Aspirin', 'Antiplatelet', 'Ecosprin', 'Loprin', 'ಇಕೋಸ್ಪ್ರಿನ್', 'इकोस्प्रिन', '75mg', '150mg', 'tablet', 'tablet', 12, 5, true],
-  ['clopidogrel', 'Clopidogrel', 'Antiplatelet', 'Clopilet', 'Plavix', 'ಕ್ಲೋಪಿಲೆಟ್', 'क्लोपिलेट', '75mg', '150mg', 'tablet', 'tablet', 76, 18, true],
-  ['rosuvastatin', 'Rosuvastatin', 'Statin', 'Rosuvas', 'Crestor', 'ರೋಸುವಾಸ್', 'रोसुवास', '10mg', '20mg', 'tablet', 'tablet', 155, 36, true],
-  ['thyroxine', 'Levothyroxine', 'Thyroid Hormone', 'Thyronorm', 'Eltroxin', 'ಥೈರೋನಾರ್ಮ್', 'थायरोनॉर्म', '50mcg', '100mcg', 'tablet', 'tablet', 118, 44, true],
-  ['albendazole', 'Albendazole', 'Anthelmintic', 'Zentel', 'Bandy', 'ಜ಼ೆಂಟೆಲ್', 'ज़ेंटेल', '400mg', '200mg/5ml', 'tablet', 'syrup', 14, 5, false],
-  ['doxycycline', 'Doxycycline', 'Tetracycline Antibiotic', 'Doxt', 'Vibramycin', 'ಡಾಕ್ಸಿಸೈಕ್ಲಿನ್', 'डॉक्सीसाइक्लिन', '100mg', '50mg', 'capsule', 'capsule', 36, 11, true],
-  ['vitd3', 'Cholecalciferol', 'Vitamin D3 Supplement', 'Uprise D3', 'D-Rise', 'ವಿಟಮಿನ್ ಡಿ3', 'विटामिन डी3', '60000IU', '2000IU', 'capsule', 'capsule', 120, 35, false],
-  ['insulin', 'Insulin Glargine', 'Long-Acting Insulin', 'Lantus Demo', 'Basalog Demo', 'ಇನ್ಸುಲಿನ್', 'इंसुलिन', '100IU/ml', '100IU/ml', 'injection', 'injection', 495, 195, true]
-];
+function deterministicSecret(tag) {
+  return crypto.createHash('sha256').update(`swasthya-demo-secret:${tag}`).digest('hex').slice(0, 48);
+}
 
-async function seedDemo({ disconnect = true } = {}) {
+async function seedDemo({ disconnect = true, referenceNow = null } = {}) {
   await resetDemoDb({ disconnect: false });
-  const now = new Date();
-  const pwdHash = hashPassword('password123');
 
-  // 1. Create 4 synthetic demo facilities
+  const baseTs = referenceNow
+    ? new Date(referenceNow)
+    : (process.env.DEMO_REFERENCE_TIME ? new Date(process.env.DEMO_REFERENCE_TIME) : new Date());
+
+  const hoursAgo = (h) => new Date(baseTs.getTime() - h * 3600000);
+  const hoursAhead = (h) => new Date(baseTs.getTime() + h * 3600000);
+  const demoPassword = process.env.DEMO_PASSWORD || constants.DEMO_PASSWORD || 'Swasthya@Demo26';
+
+  // 1. Exact 4 Initial Facilities (F1-F4)
   const facilities = [
     {
-      id: 'fac-demo-retail',
-      name: 'Demo Neighborhood Chemist (Jayanagar)',
-      type: 'private_pharmacy',
-      address: '9th Main, 4th Block, Jayanagar, Bengaluru 560011 (Demo)',
+      id: 'F1',
+      name: 'Arogya Jan Aushadhi Kendra',
+      type: 'jan_aushadhi',
+      address: '9th Main, 4th Block, Jayanagar, Bengaluru 560011 (Demo Facility)',
+      locality: 'Jayanagar, Bengaluru',
       latitude: 12.9298,
       longitude: 77.5838,
       location: { type: 'Point', coordinates: [77.5838, 12.9298] },
-      phone: '+919900000001',
-      opening_hours: makeHours(true),
-      hours: { mon_sun: '24x7 Demo Store' },
+      phone: '+91-80-0000-0101',
+      opening_hours: makeHours(false, '08:00', '21:00', false),
+      hours: { mon_sat: '08:00 - 21:00', sun: '09:00 - 14:00' },
       status: 'verified',
-      reliability_score: 94,
-      verified_at: now
+      reliability_score: 84,
+      verified_at: hoursAgo(72),
+      staff_members: [{ user_id: 'usr-demo-f1', staff_role: 'owner' }]
     },
     {
-      id: 'fac-demo-janaushadhi',
-      name: 'Demo Jan Aushadhi Kendra (BTM)',
-      type: 'jan_aushadhi',
-      address: '7th Cross, BTM Layout, Bengaluru 560029 (Demo)',
-      latitude: 12.9165,
-      longitude: 77.6101,
-      location: { type: 'Point', coordinates: [77.6101, 12.9165] },
-      phone: '+919900000002',
-      opening_hours: makeHours(false, '08:00', '23:30', false),
-      hours: { mon_sat: '08:00 - 23:30' },
-      status: 'verified',
-      reliability_score: 97,
-      verified_at: now
-    },
-    {
-      id: 'fac-demo-phc',
-      name: 'Demo PHC Public Dispensary',
+      id: 'F2',
+      name: 'Sanjeevini PHC Dispensary',
       type: 'phc',
-      address: 'Kalasipalya Main Road, Bengaluru 560002 (Demo)',
-      latitude: 12.9634,
-      longitude: 77.5752,
-      location: { type: 'Point', coordinates: [77.5752, 12.9634] },
-      phone: '+919900000003',
-      opening_hours: makeHours(true),
-      hours: { mon_sat: '09:00 - 17:00' },
+      address: 'Bellary Road, Hebbal, Bengaluru 560024 (Demo Facility)',
+      locality: 'Hebbal, Bengaluru',
+      latitude: 13.0358,
+      longitude: 77.5970,
+      location: { type: 'Point', coordinates: [77.5970, 13.0358] },
+      phone: '+91-80-0000-0102',
+      opening_hours: makeHours(false, '08:30', '21:00', false),
+      hours: { mon_sat: '08:30 - 21:00', sun: '09:00 - 14:00' },
       status: 'verified',
-      reliability_score: 91,
-      verified_at: now
+      reliability_score: 48,
+      verified_at: hoursAgo(96),
+      staff_members: [{ user_id: 'usr-demo-f2', staff_role: 'owner' }]
     },
     {
-      id: 'fac-demo-hospital',
-      name: 'Demo 24/7 Hospital Pharmacy',
-      type: 'govt_hospital',
-      address: 'Malleshwaram, Bengaluru 560003 (Demo)',
-      latitude: 12.9982,
-      longitude: 77.5714,
-      location: { type: 'Point', coordinates: [77.5714, 12.9982] },
-      phone: '+919900000004',
+      id: 'F3',
+      name: 'Nirmaya 24x7 Pharmacy',
+      type: 'private_pharmacy',
+      address: '100 Feet Road, Indiranagar, Bengaluru 560038 (Demo Facility)',
+      locality: 'Indiranagar, Bengaluru',
+      latitude: 12.9784,
+      longitude: 77.6408,
+      location: { type: 'Point', coordinates: [77.6408, 12.9784] },
+      phone: '+91-80-0000-0103',
       opening_hours: makeHours(true),
-      hours: { mon_sun: '24 Hours' },
+      hours: { mon_sun: 'Open 24 Hours' },
       status: 'verified',
-      reliability_score: 88,
-      verified_at: now
+      reliability_score: 96,
+      verified_at: hoursAgo(24),
+      staff_members: [{ user_id: 'usr-demo-f3', staff_role: 'owner' }]
+    },
+    {
+      id: 'F4',
+      name: 'City General Hospital Pharmacy',
+      type: 'govt_hospital',
+      address: 'Lady Curzon Road, Shivajinagar, Bengaluru 560001 (Demo Facility)',
+      locality: 'Shivajinagar, Bengaluru',
+      latitude: 12.9857,
+      longitude: 77.6057,
+      location: { type: 'Point', coordinates: [77.6057, 12.9857] },
+      phone: '+91-80-0000-0104',
+      opening_hours: makeHours(true),
+      hours: { mon_sun: '24x7 Hospital Dispensary' },
+      status: 'verified',
+      reliability_score: 72,
+      verified_at: hoursAgo(48),
+      staff_members: [{ user_id: 'usr-demo-f4', staff_role: 'owner' }]
     }
   ];
   await Facility.insertMany(facilities);
 
-  // 2. Demo staff & admin accounts
+  // 2. Exact Demo Accounts (scrypt-hashed DEMO_PASSWORD)
   const users = [
     {
-      id: 'usr-demo-staff-1',
-      username: 'staff',
-      email: 'staff@demo.swasthya.local',
-      password_hash: pwdHash,
-      name: 'Demo Retail Pharmacist',
+      id: 'usr-demo-f1',
+      username: 'kendra.jayanagar',
+      email: 'kendra.jayanagar@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'kendra.jayanagar@swasthya.demo'),
+      name: 'Arogya Kendra Pharmacist',
       role: 'staff',
-      language: 'en'
+      status: 'active',
+      language: 'kn',
+      created_at: hoursAgo(120)
     },
     {
-      id: 'usr-demo-staff-2',
-      username: 'janaushadhi',
-      email: 'janaushadhi@demo.swasthya.local',
-      password_hash: pwdHash,
-      name: 'Demo Jan Aushadhi Pharmacist',
+      id: 'usr-demo-f2',
+      username: 'phc.hebbal',
+      email: 'phc.hebbal@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'phc.hebbal@swasthya.demo'),
+      name: 'Sanjeevini PHC Pharmacist',
       role: 'staff',
-      language: 'en'
+      status: 'active',
+      language: 'en',
+      created_at: hoursAgo(120)
     },
-    ...(process.env.ADMIN_PASSWORD ? [{
+    {
+      id: 'usr-demo-f3',
+      username: 'nirmaya.indiranagar',
+      email: 'nirmaya.indiranagar@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'nirmaya.indiranagar@swasthya.demo'),
+      name: 'Nirmaya Store Manager',
+      role: 'staff',
+      status: 'active',
+      language: 'en',
+      created_at: hoursAgo(120)
+    },
+    {
+      id: 'usr-demo-f4',
+      username: 'cgh.pharmacy',
+      email: 'cgh.pharmacy@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'cgh.pharmacy@swasthya.demo'),
+      name: 'City Hospital Dispenser',
+      role: 'staff',
+      status: 'active',
+      language: 'hi',
+      created_at: hoursAgo(120)
+    },
+    {
       id: 'usr-demo-admin',
-      username: (process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase(),
-      email: (process.env.ADMIN_EMAIL || 'admin@swasthya.gov.in').trim().toLowerCase(),
-      password_hash: hashPassword(process.env.ADMIN_PASSWORD),
-      name: 'Demo Admin Officer',
+      username: 'admin',
+      email: 'admin@swasthya.demo',
+      password_hash: hashDeterministicPassword(demoPassword, 'admin@swasthya.demo'),
+      name: 'Health Directorate Admin',
       role: 'admin',
-      language: 'en'
-    }] : [])
+      status: 'active',
+      language: 'en',
+      created_at: hoursAgo(120)
+    }
   ];
   await User.insertMany(users);
-  await Facility.updateOne({ id: 'fac-demo-retail' }, { $set: { staff_members: [{ user_id: 'usr-demo-staff-1', staff_role: 'owner' }] } });
-  await Facility.updateOne({ id: 'fac-demo-janaushadhi' }, { $set: { staff_members: [{ user_id: 'usr-demo-staff-2', staff_role: 'owner' }] } });
 
-  // 3. Build 90 medicines + GenericGroups
-  const groups = [];
-  const medicines = [];
-
-  for (const [slug, genericName, therapeuticClass, brandA, brandB, knAlias, hiAlias, strMain, strAlt, formMain, formAlt, priceBrand, priceGen, rx] of MOLECULE_CATALOG) {
-    const grpId = `grp-demo-${slug}`;
-    groups.push({ id: grpId, name: `${genericName} (${strMain})`, description: therapeuticClass });
-
-    // Variant 1: Brand A (main strength/form)
-    medicines.push({
-      id: `med-demo-${slug}-a`,
-      brand_name: `${brandA} ${strMain.replace(/\+/g, '/')}`,
-      generic_name: genericName,
-      composition: `${genericName} ${strMain}`,
-      strength: strMain,
-      form: formMain,
-      is_generic: false,
-      requires_prescription: rx,
-      pack_size: formMain === 'tablet' || formMain === 'capsule' ? '10 units' : '1 pack',
-      price: priceBrand,
-      generic_group_id: grpId,
-      aliases: [
-        { alias: slug, language: 'en' },
-        { alias: brandA.toLowerCase(), language: 'en' },
-        { alias: `${brandA} ${strMain}`, language: 'en' },
-        { alias: knAlias, language: 'kn' },
-        { alias: hiAlias, language: 'hi' }
-      ]
-    });
-
-    // Variant 2: Exact Jan Aushadhi generic equivalent matching Variant 1 (composition + strMain + formMain)
-    medicines.push({
-      id: `med-demo-${slug}-gen`,
-      brand_name: `Jan Aushadhi ${genericName} ${strMain.replace(/\+/g, '/')}`,
-      generic_name: genericName,
-      composition: `${genericName} ${strMain}`,
-      strength: strMain,
-      form: formMain,
-      is_generic: true,
-      requires_prescription: rx,
-      pack_size: formMain === 'tablet' || formMain === 'capsule' ? '10 units' : '1 pack',
-      price: priceGen,
-      generic_group_id: grpId,
-      aliases: [{ alias: `${genericName} generic`, language: 'en' }]
-    });
-
-    // Variant 3: Alternate strength or alternate dosage form (Brand B)
-    medicines.push({
-      id: `med-demo-${slug}-b`,
-      brand_name: `${brandB} ${strAlt.replace(/\+/g, '/')}`,
-      generic_name: genericName,
-      composition: `${genericName} ${strAlt}`,
-      strength: strAlt,
-      form: formAlt,
-      is_generic: false,
-      requires_prescription: rx,
-      pack_size: formAlt === 'syrup' ? '60 ml' : '10 units',
-      price: Math.max(5, Math.round(priceBrand * 0.75)),
-      generic_group_id: grpId,
-      aliases: [{ alias: brandB.toLowerCase(), language: 'en' }]
-    });
-  }
-
-  await GenericGroup.insertMany(groups);
-  await Medicine.insertMany(medicines);
-
-  // 4. Generate ~350 inventory records across the 4 synthetic facilities (leaving last molecule unstocked for 'unknown')
-  const inventories = [];
-  let invCounter = 1;
-  const hoursAgo = (h) => new Date(now.getTime() - h * 3600000);
-
-  for (let mIdx = 0; mIdx < medicines.length; mIdx++) {
-    const med = medicines[mIdx];
-    // Skip inventories for last 3 medicines (Insulin variants) -> demonstrates 'unknown' availability
-    if (med.id.startsWith('med-demo-insulin-')) continue;
-
-    for (let fIdx = 0; fIdx < facilities.length; fIdx++) {
-      const fac = facilities[fIdx];
-
-      // Guarantee ~348 records (87 stocked meds * 4 facilities = 348 records) covering all edge states:
-      let status = 'in_stock';
-      let quantity = 40 + ((mIdx + fIdx) % 60);
-      let reservedQty = 0;
-      let ageHours = 2; // fresh
-      let unitPrice = fac.type === 'phc' ? 0 : (fac.type === 'jan_aushadhi' ? Math.round((med.price || 20) * 0.5) : med.price);
-
-      // Edge scenario 1: Last-unit conflict demo on Azithromycin / Paracetamol variant at hospital/retail
-      if (med.id === 'med-demo-paracetamol-b' && fIdx === 0) {
-        status = 'low';
-        quantity = 1;
-        reservedQty = 0;
-        ageHours = 1;
-      } else if (med.id === 'med-demo-azithromycin-a' && fIdx === 0) {
-        // Out-of-stock branded Azithral at Retail to demo Generic Substitute jump to Jan Aushadhi
-        status = 'out_of_stock';
-        quantity = 0;
-        ageHours = 1;
-      } else if (med.id === 'med-demo-paracetamol-a' && fIdx === 0) {
-        // Pre-reserved active demo hold (quantity 20, reserved 2)
-        status = 'in_stock';
-        quantity = 20;
-        reservedQty = 2;
-        ageHours = 1;
-      } else if (fIdx === 2 && mIdx % 3 === 0) {
-        // Aging (24-48h)
-        ageHours = 30;
-      } else if (fIdx === 3 && mIdx % 2 === 0) {
-        // Stale (>48h)
-        ageHours = 72;
-      } else if ((mIdx + fIdx) % 9 === 0) {
-        status = 'low';
-        quantity = 8;
-        ageHours = 3;
-      } else if ((mIdx + fIdx) % 13 === 0) {
-        status = 'out_of_stock';
-        quantity = 0;
-        ageHours = 4;
-      }
-
-      const vDate = hoursAgo(ageHours);
-      inventories.push({
-        id: `inv-demo-${invCounter++}`,
-        facility_id: fac.id,
-        medicine_id: med.id,
-        status,
-        quantity,
-        reserved_quantity: reservedQty,
-        unit_price: unitPrice,
-        updated_by: 'usr-demo-staff-1',
-        last_updated: vDate,
-        last_verified_at: vDate,
-        verification_method: 'seed',
-        version: 1
+  // 3. Curated 90-Medicine Catalogue + Generic Groups
+  const groupSet = new Map();
+  for (const m of DEMO_MEDICINES) {
+    const key = `${m.composition}|${m.strength}|${m.form}`.toLowerCase();
+    if (!groupSet.has(key)) {
+      groupSet.set(key, {
+        id: `gg-${groupSet.size + 1}`,
+        name: `${m.generic_name} ${m.strength} ${m.form}`,
+        description: `Exact equivalent group for ${m.composition}`
       });
     }
   }
+  await GenericGroup.insertMany([...groupSet.values()]);
 
-  await Inventory.insertMany(inventories);
+  const medDocs = DEMO_MEDICINES.map(m => ({
+    ...m,
+    generic_group_id: groupSet.get(`${m.composition}|${m.strength}|${m.form}`.toLowerCase()).id
+  }));
+  await Medicine.insertMany(medDocs);
 
-  // 5. Demo reservation matching reserved_quantity = 2 on med-demo-paracetamol-a at fac-demo-retail
-  const demoSecret = crypto.randomBytes(24).toString('hex');
-  await Reservation.create({
-    id: 'res-demo-822617',
-    code: '822617',
-    idempotency_key: 'demo-seed-hold-822617',
-    access_secret_hash: hashAccessSecret(demoSecret),
-    user_id: 'usr-demo-guest',
-    patient_nickname: 'Ramesh (Demo)',
-    facility_id: 'fac-demo-retail',
-    medicine_id: 'med-demo-paracetamol-a',
-    quantity: 2,
-    status: 'confirmed',
-    status_history: [
-      { status: 'pending', at: now, by: 'system', reason: 'Demo seed hold' },
-      { status: 'confirmed', at: now, by: 'system', reason: 'Auto-confirmed fresh stock' }
-    ],
-    hold_expires_at: new Date(now.getTime() + 4 * 3600000),
-    created_at: now,
-    confirmed_at: now
+  // 4. Deterministic 354 Inventory Records matching Scenarios 1-8 & Freshness Profiles
+  const invRows = [];
+  const pushInv = ({ facilityId, med, quantity, reserved = 0, ageHours = null, statusOverride = null, unitPriceOverride = null }) => {
+    const verifiedAt = ageHours === null ? null : hoursAgo(ageHours);
+    const updatedAt = verifiedAt || hoursAgo(50);
+    const method = verifiedAt ? 'seed' : null;
+    const status = statusOverride || (quantity === 0 ? 'out_of_stock' : (quantity <= 10 ? 'low' : 'in_stock'));
+
+    invRows.push({
+      id: `inv-${facilityId.toLowerCase()}-${med.id}`,
+      facility_id: facilityId,
+      medicine_id: med.id,
+      status,
+      quantity,
+      reserved_quantity: reserved,
+      unit_price: unitPriceOverride !== null ? unitPriceOverride : med.price,
+      last_updated: updatedAt,
+      last_verified_at: verifiedAt,
+      verification_method: method,
+      verified_by: verifiedAt ? `usr-demo-${facilityId.toLowerCase()}` : null,
+      version: 1
+    });
+  };
+
+  // Explicit scenario index overrides
+  const scenarioOverrides = {
+    'F3:med-dolo-650': { quantity: 120, ageHours: 2, statusOverride: 'in_stock' },
+    'F4:med-dolo-650': { quantity: 6, ageHours: 30, statusOverride: 'low' },
+    'F2:med-dolo-650': { quantity: 0, ageHours: 3, statusOverride: 'out_of_stock' },
+
+    'F1:med-ja-para-650': { quantity: 80, ageHours: 5, statusOverride: 'in_stock' },
+    'F3:med-ja-para-650': { quantity: 40, ageHours: 2, statusOverride: 'in_stock' },
+    'F2:med-ja-para-650': { quantity: 25, ageHours: 96, statusOverride: 'in_stock' },
+
+    'F2:med-azithral-500': { quantity: 1, ageHours: 3, statusOverride: 'low' },
+    'F4:med-azithral-500': { quantity: 3, ageHours: 4, statusOverride: 'low' },
+    'F3:med-azithral-500': { quantity: 30, ageHours: 1, statusOverride: 'in_stock' },
+    'F1:med-ja-azith-500': { quantity: 20, ageHours: 6, statusOverride: 'in_stock' },
+
+    'F1:med-metformin-500': { quantity: 8, ageHours: 4, statusOverride: 'low' },
+    'F3:med-metformin-500': { quantity: 200, ageHours: 2, statusOverride: 'in_stock' },
+    'F4:med-metformin-500': { quantity: 150, ageHours: 28, statusOverride: 'in_stock' },
+    'F2:med-metformin-500': { quantity: 90, ageHours: 80, statusOverride: 'in_stock' },
+
+    'F3:med-amlodipine-5': { quantity: 50, reserved: 10, ageHours: 2, statusOverride: 'in_stock' },
+    'F4:med-calpol-500': { quantity: 35, reserved: 1, ageHours: 2, statusOverride: 'in_stock' }
+  };
+
+  // Track aging slot indices on F1 so F1 has: ~60% fresh (52/87), ~15% aging (13/87, with 10+ aged 26-40h), ~25% unknown (22/87)
+  let f1NonScenarioIdx = 0;
+  let f2NonScenarioIdx = 0;
+  let f3NonScenarioIdx = 0;
+  let f4NonScenarioIdx = 0;
+
+  for (let idx = 0; idx < medDocs.length; idx++) {
+    const med = medDocs[idx];
+    // Insulin glargine: zero inventory across all 4 facilities
+    if (med.id === 'med-insulin-glargine') continue;
+
+    for (const fac of facilities) {
+      // Explicit F1 omissions: no Dolo 650, no branded Azithral 500
+      if (fac.id === 'F1' && (med.id === 'med-dolo-650' || med.id === 'med-azithral-500')) continue;
+
+      const ovKey = `${fac.id}:${med.id}`;
+      const ov = scenarioOverrides[ovKey];
+      if (ov) {
+        pushInv({ facilityId: fac.id, med, ...ov });
+        continue;
+      }
+
+      if (fac.id === 'F1') {
+        // Remaining 84 F1 items: need +49 fresh (total 52 = 59.8%), +13 aging (total 13 = 14.9%), +22 unknown (25.3%)
+        const k = f1NonScenarioIdx++;
+        if (k < 49) {
+          pushInv({ facilityId: 'F1', med, quantity: 15 + ((k * 7) % 60), ageHours: 2 + (k % 16) });
+        } else if (k < 62) {
+          // 13 deterministic rows verified between 26h and 40h ago (covers Scenario 6 10-row verify check!)
+          pushInv({ facilityId: 'F1', med, quantity: 18 + (k % 25), ageHours: 26 + ((k - 49) % 15) });
+        } else {
+          pushInv({ facilityId: 'F1', med, quantity: 12 + (k % 20), ageHours: null });
+        }
+      } else if (fac.id === 'F2') {
+        // Remaining 85 F2 items: Scenario 1-4 gave 2 fresh & 2 stale -> need +25 fresh (total 27 = 30.3%) & +60 stale (total 62 = 69.7%)
+        const k = f2NonScenarioIdx++;
+        if (k < 25) {
+          pushInv({ facilityId: 'F2', med, quantity: k % 9 === 0 ? 5 : 22 + (k % 40), ageHours: 3 + (k % 14) });
+        } else {
+          pushInv({ facilityId: 'F2', med, quantity: 10 + (k % 45), ageHours: 60 + ((k - 25) % 37) });
+        }
+      } else if (fac.id === 'F3') {
+        // Remaining 84 F3 items: 5 scenario items are fresh -> seed 80 fresh + 4 aging = 85/89 = 95.5% fresh (>=90%)
+        const k = f3NonScenarioIdx++;
+        const ageHours = k < 80 ? 1 + (k % 11) : 26 + (k % 10);
+        pushInv({ facilityId: 'F3', med, quantity: 25 + ((k * 11) % 120), ageHours });
+      } else if (fac.id === 'F4') {
+        // Remaining 85 F4 items: mixed freshness (43 fresh, 22 aging, 20 stale)
+        const k = f4NonScenarioIdx++;
+        let ageHours = 4 + (k % 16);
+        if (k >= 43 && k < 65) ageHours = 26 + ((k - 43) % 18);
+        else if (k >= 65) ageHours = 54 + ((k - 65) % 36);
+        pushInv({ facilityId: 'F4', med, quantity: k % 8 === 0 ? 4 : 20 + (k % 55), ageHours });
+      }
+    }
+  }
+
+  await Inventory.insertMany(invRows);
+
+  // 5. Seed Exact Active Reservations (Amlodipine 5 at F3: 4 + 6 = 10, plus 1 eligible F4 hold for Scenario 4)
+  const seededReservations = [
+    {
+      id: 'res-demo-aml-1',
+      code: '710401',
+      idempotency_key: 'demo-seed-aml-1',
+      access_secret_hash: hashAccessSecret(deterministicSecret('res-demo-aml-1')),
+      user_id: 'usr-demo-guest-1',
+      patient_nickname: 'Ramesh',
+      facility_id: 'F3',
+      medicine_id: 'med-amlodipine-5',
+      quantity: 4,
+      status: 'confirmed',
+      status_history: [
+        { status: 'pending', at: hoursAgo(1), by: 'seed', reason: 'Demo active reservation (1/2)' },
+        { status: 'confirmed', at: hoursAgo(1), by: 'seed', reason: 'Auto-confirmed fresh verified stock' }
+      ],
+      hold_expires_at: hoursAhead(3),
+      created_at: hoursAgo(1),
+      confirmed_at: hoursAgo(1)
+    },
+    {
+      id: 'res-demo-aml-2',
+      code: '710402',
+      idempotency_key: 'demo-seed-aml-2',
+      access_secret_hash: hashAccessSecret(deterministicSecret('res-demo-aml-2')),
+      user_id: 'usr-demo-guest-2',
+      patient_nickname: 'Lakshmi',
+      facility_id: 'F3',
+      medicine_id: 'med-amlodipine-5',
+      quantity: 6,
+      status: 'confirmed',
+      status_history: [
+        { status: 'pending', at: hoursAgo(0.5), by: 'seed', reason: 'Demo active reservation (2/2)' },
+        { status: 'confirmed', at: hoursAgo(0.5), by: 'seed', reason: 'Auto-confirmed fresh verified stock' }
+      ],
+      hold_expires_at: hoursAhead(3.5),
+      created_at: hoursAgo(0.5),
+      confirmed_at: hoursAgo(0.5)
+    },
+    {
+      id: 'res-demo-f4-eligible',
+      code: '822617',
+      idempotency_key: 'demo-seed-f4-eligible',
+      access_secret_hash: hashAccessSecret(deterministicSecret('res-demo-f4-eligible')),
+      user_id: 'usr-demo-guest-3',
+      patient_nickname: 'Kavitha',
+      facility_id: 'F4',
+      medicine_id: 'med-calpol-500',
+      quantity: 1,
+      status: 'confirmed',
+      status_history: [
+        { status: 'pending', at: hoursAgo(0.25), by: 'seed', reason: 'Eligible demo reservation at F4' },
+        { status: 'confirmed', at: hoursAgo(0.25), by: 'seed', reason: 'Confirmed for counter pickup' }
+      ],
+      hold_expires_at: hoursAhead(3.75),
+      created_at: hoursAgo(0.25),
+      confirmed_at: hoursAgo(0.25)
+    }
+  ];
+  await Reservation.insertMany(seededReservations);
+
+  // 6. Seed Exact Feedback & Report Profiles (§9.6)
+  // F3: 12 feedback (11 positive, 0 reports) -> Established feedback
+  // F1: 5 feedback -> Limited feedback
+  // F2: 1 feedback -> Insufficient evidence
+  // F4: 3 feedback + 1 open inaccurate-stock report
+  const feedbackRows = [];
+  for (let i = 1; i <= 12; i++) {
+    feedbackRows.push({
+      id: `fb-demo-f3-${i}`,
+      user_id: `usr-fb-f3-${i}`,
+      facility_id: 'F3',
+      was_available: i <= 11,
+      rating: i <= 11 ? 5 : 2,
+      comment: i <= 11 ? 'Fast collection and matching shelf price.' : 'Queue took 10 minutes.',
+      created_at: hoursAgo(i * 4)
+    });
+  }
+  for (let i = 1; i <= 5; i++) {
+    feedbackRows.push({
+      id: `fb-demo-f1-${i}`,
+      user_id: `usr-fb-f1-${i}`,
+      facility_id: 'F1',
+      was_available: i <= 4,
+      rating: i <= 4 ? 5 : 3,
+      comment: i <= 4 ? 'Affordable Jan Aushadhi generic available.' : 'Closing time earlier than expected.',
+      created_at: hoursAgo(i * 6)
+    });
+  }
+  feedbackRows.push({
+    id: 'fb-demo-f2-1',
+    user_id: 'usr-fb-f2-1',
+    facility_id: 'F2',
+    was_available: false,
+    rating: 2,
+    comment: 'Stock list needed verification.',
+    created_at: hoursAgo(20)
   });
+  for (let i = 1; i <= 3; i++) {
+    feedbackRows.push({
+      id: `fb-demo-f4-${i}`,
+      user_id: `usr-fb-f4-${i}`,
+      facility_id: 'F4',
+      was_available: i <= 2,
+      rating: i <= 2 ? 4 : 2,
+      comment: i <= 2 ? 'Dispensed at OPD counter.' : 'Counter ran out before verification update.',
+      created_at: hoursAgo(i * 8)
+    });
+  }
+  await Feedback.insertMany(feedbackRows);
 
-  // 6. Demo Feedback, Report, SearchEvent, AuditLog
-  await Feedback.create([
-    { id: 'fb-demo-1', facility_id: 'fac-demo-retail', was_available: true, rating: 5, comment: 'Demo: Stock matched', created_at: now },
-    { id: 'fb-demo-2', facility_id: 'fac-demo-retail', was_available: true, rating: 4, comment: 'Demo: Fast counter pickup', created_at: now },
-    { id: 'fb-demo-3', facility_id: 'fac-demo-janaushadhi', was_available: true, rating: 5, comment: 'Demo: Huge savings on generics', created_at: now }
-  ]);
   await Report.create({
-    id: 'rep-demo-1',
-    facility_id: 'fac-demo-hospital',
-    medicine_id: 'med-demo-paracetamol-a',
-    reason: 'Demo report: Shelf count needed refresh',
+    id: 'rep-demo-f4-open',
+    user_id: 'usr-rep-demo',
+    facility_id: 'F4',
+    medicine_id: 'med-dolo-650',
+    reason: 'Listed Dolo 650 in stock but counter requested checking stock physically.',
     status: 'open',
-    created_at: now
+    created_at: hoursAgo(6)
   });
-  await SearchEvent.insertMany([
-    { id: 'se-demo-1', normalized_query: 'dolo 650', result_count: 8, is_symptom_intent: false, language: 'en', timestamp: now },
-    { id: 'se-demo-2', normalized_query: 'azithromycin', result_count: 8, is_symptom_intent: false, language: 'en', timestamp: now },
-    { id: 'se-demo-3', normalized_query: 'fever', result_count: 0, is_symptom_intent: true, language: 'en', timestamp: now }
+
+  // 7. Seed deterministic SearchEvents + AuditLogs so admin analytics renders live DB records immediately
+  const sampleQueries = [
+    ['dolo 650', 3, false, 'en'],
+    ['paracetamol', 6, false, 'en'],
+    ['azithral 500', 3, false, 'kn'],
+    ['metformin 500', 4, false, 'hi'],
+    ['fever headache', 0, true, 'en']
+  ];
+  await SearchEvent.insertMany(
+    sampleQueries.map(([nq, rc, isSym, lang], i) => ({
+      id: `se-demo-${i + 1}`,
+      normalized_query: nq,
+      raw_query_redacted: nq,
+      result_count: rc,
+      is_symptom_intent: isSym,
+      language: lang,
+      timestamp: hoursAgo((i + 1) * 5)
+    }))
+  );
+
+  await AuditLog.insertMany([
+    {
+      actor_id: 'usr-demo-admin',
+      action: 'VERIFY_FACILITY',
+      entity: 'facility',
+      entity_id: 'F3',
+      details: { facility_name: 'Nirmaya 24x7 Pharmacy' },
+      created_at: hoursAgo(24)
+    },
+    {
+      actor_id: 'usr-demo-admin',
+      action: 'VERIFY_FACILITY',
+      entity: 'facility',
+      entity_id: 'F1',
+      details: { facility_name: 'Arogya Jan Aushadhi Kendra' },
+      created_at: hoursAgo(72)
+    }
   ]);
-  await AuditLog.create({
-    actor_id: 'usr-demo-admin',
-    action: 'SEED_DEMO_DB',
-    entity: 'system',
-    entity_id: 'medicine_platform_demo',
-    details: { facilities: facilities.length, medicines: medicines.length, inventories: inventories.length },
-    created_at: now
-  });
 
   const summary = {
     database: DEMO_URI,
     facilities: facilities.length,
-    medicines: medicines.length,
-    inventories: inventories.length,
-    demoPickupCode: '822617'
+    medicines: medDocs.length,
+    inventories: invRows.length,
+    reservations: seededReservations.length,
+    feedback: feedbackRows.length,
+    reports: 1,
+    f4DemoSecretLink: `/r/res-demo-f4-eligible#${deterministicSecret('res-demo-f4-eligible')}`,
+    f4DemoPickupCode: '822617'
   };
-  console.log('✅ Demo seed completed:', summary);
+
+  console.log('✅ Deterministic Demo seed completed:', summary);
+
   if (disconnect) {
     await mongoose.disconnect();
   }
@@ -376,10 +493,9 @@ if (require.main === module) {
   seedDemo({ disconnect: true })
     .then(() => process.exit(0))
     .catch((err) => {
-      console.error('[DEMO SEED] Failed:', err);
+      console.error('❌ Demo seed failed:', err);
       process.exit(1);
     });
 }
 
-module.exports = { seedDemo };
-
+module.exports = { seedDemo, deterministicSecret };
