@@ -6,18 +6,19 @@ const http = require('node:http');
 const mongoose = require('mongoose');
 
 const handler = require('../../api/index');
-const rootHandler = require('../../../api/index');
+const dtlHandler = require('../../../api/index');
+const repoRootHandler = require('../../../../api/index');
 const { startSweeperJob } = require('../src/jobs/sweeper');
 
 test.after(async () => {
   await mongoose.disconnect();
 });
 
-test('serverless api/index.js (BUILD and repo root) handles /api/v1/health cleanly without setInterval or app.listen', async () => {
+test('serverless api/index.js (BUILD, dtl, and repo root) handles /api/v1/health cleanly without setInterval or app.listen', async () => {
   assert.equal(process.env.VERCEL, '1');
   assert.equal(startSweeperJob(), null, 'Background setInterval sweeper must stay disabled in serverless mode');
 
-  for (const fn of [handler, rootHandler]) {
+  for (const fn of [handler, dtlHandler, repoRootHandler]) {
     const srv = http.createServer(fn);
     await new Promise((resolve) => srv.listen(0, resolve));
     try {
