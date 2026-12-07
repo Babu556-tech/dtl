@@ -1,5 +1,8 @@
+process.env.MONGODB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/medicine_platform_test';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 
 const { app } = require('../src/server');
@@ -10,6 +13,7 @@ let baseUrl;
 const suffix = Date.now().toString(36);
 
 let adminToken;
+let adminId = `usr-p4-admin-${suffix}`;
 let staffToken;
 let staffId;
 let pendingFacId;
@@ -19,6 +23,19 @@ test.before(async () => {
   await connectDB();
   server = app.listen(0);
   baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
+
+  const adminPwd = 'TrustAdmin!123';
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(adminPwd, salt, 64).toString('hex');
+  await User.create({
+    id: adminId,
+    username: `p4_admin_${suffix}`,
+    email: `p4_admin_${suffix}@swasthya.test`,
+    password_hash: `${salt}:${hash}`,
+    name: 'Trust Test Admin',
+    role: 'admin',
+    language: 'en'
+  });
 
   await Medicine.create({
     id: medId,
@@ -30,13 +47,13 @@ test.before(async () => {
     price: 25
   });
 
-  // Login as seeded admin
+  // Login as ephemeral test admin
   const adminRes = await (await fetch(`${baseUrl}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      username: process.env.ADMIN_USERNAME || 'admin',
-      password: process.env.ADMIN_PASSWORD || 'demo-admin-password'
+      username: `p4_admin_${suffix}`,
+      password: adminPwd
     })
   })).json();
   adminToken = adminRes.accessToken;
@@ -80,7 +97,7 @@ test.after(async () => {
   await AuditLog.deleteMany({ entity_id: pendingFacId });
   await Inventory.deleteMany({ facility_id: pendingFacId });
   await Facility.deleteMany({ id: pendingFacId });
-  await User.deleteMany({ id: staffId });
+  await User.deleteMany({ id: { $in: [staffId, adminId] } });
   await Medicine.deleteMany({ id: medId });
   if (server) server.close();
   await mongoose.disconnect();
@@ -156,3 +173,4 @@ test('high reliability score never makes stale (>48h) data look fresh', async ()
   assert.equal(match.is_stale, true);
   assert.ok(match.composite_score <= 0.35);
 });
+

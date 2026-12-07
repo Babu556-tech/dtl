@@ -1,3 +1,5 @@
+process.env.MONGODB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/medicine_platform_test';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
