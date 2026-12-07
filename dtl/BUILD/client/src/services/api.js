@@ -356,6 +356,10 @@ export const apiClient = {
     return this.request('/admin/stale-facilities');
   },
 
+  async getFacilityStaleInventory(facilityId) {
+    return this.request(`/admin/facilities/${encodeURIComponent(facilityId)}/stale-inventory`);
+  },
+
   async triggerSweep() {
     return this.request('/admin/sweep-stale', { method: 'POST' });
   },

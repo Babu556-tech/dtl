@@ -6,12 +6,15 @@ const {
   Feedback,
   Report,
   AuditLog,
+  SearchEvent,
   User
 } = require('../../db/mongo');
 const { FRESHNESS } = require('../../config/constants');
+const { getReliabilitySummaries, recomputeReliabilityScore } = require('../trust/trustController');
+const { calculateFreshness } = require('../../domain/availability');
 
 const adminController = {
-  // List facilities with filter by status
+  // List facilities with reliability rate + sample count and stale inventory stats
   async listFacilities(req, res) {
     try {
       const status = req.query.status || null;
@@ -22,88 +25,122 @@ const adminController = {
         .sort({ verified_at: -1, name: 1 })
         .lean();
 
-      return res.json({ facilities });
+      const relMap = await getReliabilitySummaries(facilities);
+      const facIds = facilities.map(f => f.id);
+      const invRows = await Inventory.find({ facility_id: { $in: facIds } })
+        .select('facility_id last_verified_at')
+        .lean();
+
+      const cutoff = new Date(Date.now() - FRESHNESS.AGING_MS);
+      const statsMap = new Map();
+      for (const row of invRows) {
+        if (!statsMap.has(row.facility_id)) statsMap.set(row.facility_id, { total: 0, stale: 0 });
+        const entry = statsMap.get(row.facility_id);
+        entry.total++;
+        if (!row.last_verified_at || new Date(row.last_verified_at) < cutoff) {
+          entry.stale++;
+        }
+      }
+
+      const enriched = facilities.map(f => ({
+        ...f,
+        reliability: relMap.get(f.id) || { tier: 'insufficient', sample_count: 0, rate_percent: 0, label: 'Insufficient feedback (0)' },
+        inventory_total: statsMap.get(f.id)?.total || 0,
+        inventory_stale: statsMap.get(f.id)?.stale || 0
+      }));
+
+      return res.json({ facilities: enriched });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
 
-  // Verify and approve facility registration
+  // Verify and approve facility registration with audit log
   async verifyFacility(req, res) {
     try {
       const { id } = req.params;
       const verifiedAt = new Date();
       const adminId = req.user ? req.user.id : null;
 
-      await Facility.updateOne({ id }, { $set: { status: 'verified', verified_at: verifiedAt } });
+      const fac = await Facility.findOneAndUpdate(
+        { id },
+        { $set: { status: 'verified', verified_at: verifiedAt } },
+        { returnDocument: 'after' }
+      ).lean();
+
+      if (!fac) {
+        return res.status(404).json({ error: { code: 'FACILITY_NOT_FOUND', message: 'Facility not found' } });
+      }
 
       await AuditLog.create({
         actor_id: adminId,
         action: 'VERIFY_FACILITY',
         entity: 'facility',
         entity_id: id,
-        details: { status: 'verified' },
+        details: { status: 'verified', facility_name: fac.name },
         created_at: verifiedAt
       });
 
-      return res.json({ success: true, message: 'Facility approved and verified for public search' });
+      return res.json({ success: true, message: 'Facility approved and verified for public search', facility: fac });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
 
-  // Suspend facility
+  // Suspend facility with audit log
   async suspendFacility(req, res) {
     try {
       const { id } = req.params;
-      const { reason = 'Non-compliance / repeated inaccurate stock' } = req.body;
+      const { reason = 'Non-compliance / repeated inaccurate stock' } = req.body || {};
       const adminId = req.user ? req.user.id : null;
       const now = new Date();
 
-      await Facility.updateOne({ id }, { $set: { status: 'suspended' } });
+      const fac = await Facility.findOneAndUpdate(
+        { id },
+        { $set: { status: 'suspended' } },
+        { returnDocument: 'after' }
+      ).lean();
+
+      if (!fac) {
+        return res.status(404).json({ error: { code: 'FACILITY_NOT_FOUND', message: 'Facility not found' } });
+      }
 
       await AuditLog.create({
         actor_id: adminId,
         action: 'SUSPEND_FACILITY',
         entity: 'facility',
         entity_id: id,
-        details: { status: 'suspended', reason },
+        details: { status: 'suspended', reason, facility_name: fac.name },
         created_at: now
       });
 
-      return res.json({ success: true, message: 'Facility suspended from public search' });
+      return res.json({ success: true, message: 'Facility suspended from public search', facility: fac });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
 
-  // Get user reports queue
+  // User reports queue
   async listReports(req, res) {
     try {
       const status = req.query.status || null;
       const filter = {};
       if (status) filter.status = status;
 
-      const reports = await Report.find(filter)
-        .sort({ created_at: -1 })
-        .lean();
-
-      const userIds = [...new Set(reports.map(r => r.user_id).filter(Boolean))];
+      const reports = await Report.find(filter).sort({ created_at: -1 }).lean();
       const facIds = [...new Set(reports.map(r => r.facility_id).filter(Boolean))];
       const medIds = [...new Set(reports.map(r => r.medicine_id).filter(Boolean))];
 
-      const users = await User.find({ id: { $in: userIds } }).lean();
-      const facilities = await Facility.find({ id: { $in: facIds } }).lean();
-      const medicines = await Medicine.find({ id: { $in: medIds } }).lean();
+      const [facilities, medicines] = await Promise.all([
+        Facility.find({ id: { $in: facIds } }).lean(),
+        Medicine.find({ id: { $in: medIds } }).lean()
+      ]);
 
-      const userMap = new Map(users.map(u => [u.id, u]));
       const facMap = new Map(facilities.map(f => [f.id, f]));
       const medMap = new Map(medicines.map(m => [m.id, m]));
 
       const results = reports.map(r => ({
         ...r,
-        user_name: userMap.get(r.user_id)?.name || 'Anonymous User',
-        user_phone: userMap.get(r.user_id)?.phone || '',
         facility_name: facMap.get(r.facility_id)?.name || 'Facility',
         medicine_name: medMap.get(r.medicine_id)?.brand_name || null
       }));
@@ -114,44 +151,77 @@ const adminController = {
     }
   },
 
-  // Resolve user report
+  // Resolve user report and recompute reliability score
   async resolveReport(req, res) {
     try {
       const { id } = req.params;
-      const { action = 'resolved' } = req.body;
+      const { action = 'resolved' } = req.body || {};
+      const report = await Report.findOneAndUpdate(
+        { id },
+        { $set: { status: action } },
+        { returnDocument: 'after' }
+      ).lean();
 
-      await Report.updateOne({ id }, { $set: { status: action } });
+      if (!report) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Report not found' } });
+      }
+
+      await recomputeReliabilityScore(report.facility_id);
+      await AuditLog.create({
+        actor_id: req.user?.id || null,
+        action: 'RESOLVE_REPORT',
+        entity: 'report',
+        entity_id: id,
+        details: { status: action, facility_id: report.facility_id },
+        created_at: new Date()
+      });
+
       return res.json({ success: true, message: `Report marked as ${action}` });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
 
-  // List stale facilities (last updated > 48 hours)
+  // List facilities with stale/unverified stock (>48h strictly from last_verified_at) + embedded drill-down items
   async getStaleFacilities(req, res) {
     try {
-      const cutoff = new Date(Date.now() - (FRESHNESS.AGING_MS || 48 * 3600000));
-
+      const now = new Date();
+      const cutoff = new Date(now.getTime() - (FRESHNESS.AGING_MS || 48 * 3600000));
       const facilities = await Facility.find({ status: 'verified' }).lean();
-      const staleList = [];
+      const allMeds = await Medicine.find({}).lean();
+      const medMap = new Map(allMeds.map(m => [m.id, m]));
 
+      const staleList = [];
       for (const f of facilities) {
         const inventory = await Inventory.find({ facility_id: f.id }).lean();
-        const totalItems = inventory.length;
-
-        let latestStockUpdate = null;
-        let staleItems = 0;
+        let latestVerifiedAt = null;
+        const staleMedicines = [];
 
         for (const item of inventory) {
-          if (!latestStockUpdate || new Date(item.last_updated) > new Date(latestStockUpdate)) {
-            latestStockUpdate = item.last_updated;
+          const vDate = item.last_verified_at ? new Date(item.last_verified_at) : null;
+          if (vDate && (!latestVerifiedAt || vDate > latestVerifiedAt)) {
+            latestVerifiedAt = vDate;
           }
-          if (new Date(item.last_updated) < cutoff) {
-            staleItems++;
+          if (!vDate || vDate < cutoff) {
+            const med = medMap.get(item.medicine_id) || {};
+            const fState = calculateFreshness(vDate, now);
+            staleMedicines.push({
+              inventory_id: item.id,
+              medicine_id: item.medicine_id,
+              brand_name: med.brand_name || item.medicine_id,
+              strength: med.strength || '',
+              form: med.form || 'tablet',
+              status: item.status,
+              quantity: item.quantity,
+              last_verified_at: vDate ? vDate.toISOString() : null,
+              verification_method: item.verification_method || null,
+              freshness: fState.state,
+              freshness_label: fState.label
+            });
           }
         }
 
-        if (!latestStockUpdate || new Date(latestStockUpdate) < cutoff) {
+        if (staleMedicines.length > 0 || (inventory.length > 0 && !latestVerifiedAt)) {
           staleList.push({
             id: f.id,
             name: f.name,
@@ -159,9 +229,10 @@ const adminController = {
             address: f.address,
             phone: f.phone,
             reliability_score: f.reliability_score,
-            latest_stock_update: latestStockUpdate,
-            total_items: totalItems,
-            stale_items: staleItems
+            latest_stock_update: latestVerifiedAt ? latestVerifiedAt.toISOString() : null,
+            total_items: inventory.length,
+            stale_items: staleMedicines.length,
+            stale_medicines: staleMedicines
           });
         }
       }
@@ -172,13 +243,55 @@ const adminController = {
     }
   },
 
-  // Run sweep (reuses idempotent sweeper job)
+  // Inventory-quality drill-down endpoint: Facility -> Stale / Aging / Unverified Medicines
+  async getFacilityStaleInventory(req, res) {
+    try {
+      const { id } = req.params;
+      const facility = await Facility.findOne({ id }).lean();
+      if (!facility) {
+        return res.status(404).json({ error: { code: 'FACILITY_NOT_FOUND', message: 'Facility not found' } });
+      }
+
+      const now = new Date();
+      const cutoff = new Date(now.getTime() - (FRESHNESS.AGING_MS || 48 * 3600000));
+      const items = await Inventory.find({ facility_id: id }).lean();
+      const medIds = items.map(i => i.medicine_id);
+      const meds = await Medicine.find({ id: { $in: medIds } }).lean();
+      const medMap = new Map(meds.map(m => [m.id, m]));
+
+      const staleItems = items
+        .filter(item => !item.last_verified_at || new Date(item.last_verified_at) < cutoff)
+        .map(item => {
+          const med = medMap.get(item.medicine_id) || {};
+          const fState = calculateFreshness(item.last_verified_at, now);
+          return {
+            inventory_id: item.id,
+            medicine_id: item.medicine_id,
+            brand_name: med.brand_name || item.medicine_id,
+            generic_name: med.generic_name || '',
+            strength: med.strength || '',
+            form: med.form || 'tablet',
+            status: item.status,
+            quantity: item.quantity,
+            last_verified_at: item.last_verified_at || null,
+            verification_method: item.verification_method || null,
+            freshness: fState.state,
+            freshness_label: fState.label
+          };
+        });
+
+      return res.json({ facility, stale_items: staleItems });
+    } catch (err) {
+      return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
+    }
+  },
+
+  // Manual sweep
   async triggerSweep(req, res) {
     try {
       const { runSweep } = require('../../jobs/sweeper');
       const now = new Date();
       const expiredCount = await runSweep();
-
       return res.json({
         success: true,
         message: 'System sweep executed',
@@ -190,41 +303,141 @@ const adminController = {
     }
   },
 
-  // Overall platform metrics & analytics
+  // Real platform metrics computed live from SearchEvent, Reservation, Inventory (last_verified_at), and Feedback
   async getMetrics(req, res) {
     try {
-      const totalFacilities = await Facility.countDocuments({});
-      const verifiedFacilities = await Facility.countDocuments({ status: 'verified' });
-      const pendingFacilities = await Facility.countDocuments({ status: 'pending' });
+      const now = new Date();
+      const cutoff24h = new Date(now.getTime() - FRESHNESS.FRESH_MS);
+      const cutoff48h = new Date(now.getTime() - FRESHNESS.AGING_MS);
+      const cutoff7d = new Date(now.getTime() - 7 * 24 * 3600000);
 
-      const totalMedicines = await Medicine.countDocuments({});
-      const totalInventoryRows = await Inventory.countDocuments({});
+      const [
+        totalFacilities,
+        verifiedFacilities,
+        pendingFacilities,
+        suspendedFacilities,
+        totalMedicines,
+        totalInventoryRows,
+        freshRows,
+        agingRows,
+        staleRows,
+        unverifiedRows,
+        totalFeedback,
+        positiveFeedback,
+        openReports,
+        resStatusAgg,
+        searchDailyAgg,
+        resDailyAgg,
+        topSearches,
+        unmetQueries
+      ] = await Promise.all([
+        Facility.countDocuments({}),
+        Facility.countDocuments({ status: 'verified' }),
+        Facility.countDocuments({ status: 'pending' }),
+        Facility.countDocuments({ status: 'suspended' }),
+        Medicine.countDocuments({}),
+        Inventory.countDocuments({}),
+        Inventory.countDocuments({ last_verified_at: { $gte: cutoff24h } }),
+        Inventory.countDocuments({ last_verified_at: { $lt: cutoff24h, $gte: cutoff48h } }),
+        Inventory.countDocuments({ last_verified_at: { $lt: cutoff48h } }),
+        Inventory.countDocuments({ last_verified_at: null }),
+        Feedback.countDocuments({}),
+        Feedback.countDocuments({ was_available: true }),
+        Report.countDocuments({ status: 'open' }),
+        Reservation.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+        SearchEvent.aggregate([
+          { $match: { timestamp: { $gte: cutoff7d } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp', timezone: 'Asia/Kolkata' } },
+              searches: { $sum: 1 },
+              symptom_intents: { $sum: { $cond: ['$is_symptom_intent', 1, 0] } },
+              zero_results: { $sum: { $cond: [{ $eq: ['$result_count', 0] }, 1, 0] } }
+            }
+          },
+          { $sort: { _id: 1 } }
+        ]),
+        Reservation.aggregate([
+          { $match: { created_at: { $gte: cutoff7d } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: 'Asia/Kolkata' } },
+              reservations: { $sum: 1 },
+              collected: { $sum: { $cond: [{ $eq: ['$status', 'collected'] }, 1, 0] } }
+            }
+          },
+          { $sort: { _id: 1 } }
+        ]),
+        SearchEvent.aggregate([
+          { $match: { normalized_query: { $ne: '' }, is_symptom_intent: false } },
+          { $group: { _id: '$normalized_query', count: { $sum: 1 }, avg_results: { $avg: '$result_count' } } },
+          { $sort: { count: -1 } },
+          { $limit: 8 }
+        ]),
+        SearchEvent.aggregate([
+          { $match: { $or: [{ is_symptom_intent: true }, { result_count: 0 }] } },
+          { $group: { _id: '$normalized_query', count: { $sum: 1 }, is_symptom: { $max: '$is_symptom_intent' } } },
+          { $sort: { count: -1 } },
+          { $limit: 8 }
+        ])
+      ]);
 
-      const cutoff24h = new Date(Date.now() - 24 * 3600000);
-      const freshRows = await Inventory.countDocuments({ last_updated: { $gte: cutoff24h } });
-      const freshnessPercent = totalInventoryRows > 0 ? Math.round((freshRows / totalInventoryRows) * 100) : 100;
+      const reservationStatusCounts = { pending: 0, confirmed: 0, collected: 0, rejected: 0, cancelled: 0, expired: 0 };
+      let totalReservations = 0;
+      for (const row of resStatusAgg) {
+        if (row._id in reservationStatusCounts) {
+          reservationStatusCounts[row._id] = row.count;
+        }
+        totalReservations += row.count;
+      }
 
-      const totalFeedback = await Feedback.countDocuments({});
-      const positiveFeedback = await Feedback.countDocuments({ was_available: true });
-      const trustRate = totalFeedback > 0 ? Math.round((positiveFeedback / totalFeedback) * 100) : 95;
+      // Build complete 7-day timeline merged from SearchEvent and Reservation aggregations
+      const dayMap = new Map();
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 86400000);
+        const key = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+        dayMap.set(key, { date: key, searches: 0, symptom_intents: 0, zero_results: 0, reservations: 0, collected: 0 });
+      }
+      for (const s of searchDailyAgg) {
+        const entry = dayMap.get(s._id) || { date: s._id, searches: 0, symptom_intents: 0, zero_results: 0, reservations: 0, collected: 0 };
+        entry.searches = s.searches;
+        entry.symptom_intents = s.symptom_intents;
+        entry.zero_results = s.zero_results;
+        dayMap.set(s._id, entry);
+      }
+      for (const r of resDailyAgg) {
+        const entry = dayMap.get(r._id) || { date: r._id, searches: 0, symptom_intents: 0, zero_results: 0, reservations: 0, collected: 0 };
+        entry.reservations = r.reservations;
+        entry.collected = r.collected;
+        dayMap.set(r._id, entry);
+      }
 
-      const totalReservations = await Reservation.countDocuments({});
-      const collectedReservations = await Reservation.countDocuments({ status: 'collected' });
-      const openReports = await Report.countDocuments({ status: 'open' });
+      const freshnessPercent = totalInventoryRows > 0 ? Math.round((freshRows / totalInventoryRows) * 100) : 0;
+      const trustRate = totalFeedback > 0 ? Math.round((positiveFeedback / totalFeedback) * 100) : null;
 
       return res.json({
         metrics: {
           total_facilities: totalFacilities,
           verified_facilities: verifiedFacilities,
           pending_facilities: pendingFacilities,
+          suspended_facilities: suspendedFacilities,
           total_medicines: totalMedicines,
           total_inventory_items: totalInventoryRows,
+          fresh_24h_count: freshRows,
+          aging_count: agingRows,
+          stale_count: staleRows,
+          unverified_count: unverifiedRows,
           freshness_24h_percent: freshnessPercent,
           availability_trust_rate: trustRate,
+          positive_feedback_count: positiveFeedback,
           total_feedback_count: totalFeedback,
           total_reservations: totalReservations,
-          collected_reservations: collectedReservations,
-          open_reports: openReports
+          collected_reservations: reservationStatusCounts.collected,
+          reservation_status_counts: reservationStatusCounts,
+          open_reports: openReports,
+          daily_activity: [...dayMap.values()],
+          top_searches: topSearches.map(s => ({ query: s._id, count: s.count, avg_results: Math.round(s.avg_results) })),
+          unmet_queries: unmetQueries.map(u => ({ query: u._id, count: u.count, is_symptom: Boolean(u.is_symptom) }))
         }
       });
     } catch (err) {
@@ -232,20 +445,16 @@ const adminController = {
     }
   },
 
-  // Manage master medicines
   async addMedicine(req, res) {
     try {
       const { brand_name, generic_name, composition, strength, form, generic_group_id, aliases } = req.body;
       if (!brand_name || !generic_name || !composition) {
         return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Brand name, generic name and composition are required' } });
       }
-
       const id = 'med-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
-
       const formattedAliases = Array.isArray(aliases)
         ? aliases.map(a => ({ alias: a.alias || a, language: a.language || 'en' }))
         : [];
-
       await Medicine.create({
         id,
         brand_name: brand_name.trim(),
@@ -256,35 +465,23 @@ const adminController = {
         generic_group_id: generic_group_id || null,
         aliases: formattedAliases
       });
-
-      return res.status(201).json({
-        success: true,
-        message: 'Medicine added to master catalog',
-        medicine_id: id
-      });
+      return res.status(201).json({ success: true, message: 'Medicine added to master catalog', medicine_id: id });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });
     }
   },
 
-  // Get audit log
   async getAuditLogs(req, res) {
     try {
-      const logs = await AuditLog.find({})
-        .sort({ created_at: -1 })
-        .limit(100)
-        .lean();
-
+      const logs = await AuditLog.find({}).sort({ created_at: -1 }).limit(100).lean();
       const actorIds = [...new Set(logs.map(l => l.actor_id).filter(Boolean))];
       const actors = await User.find({ id: { $in: actorIds } }).lean();
       const actorMap = new Map(actors.map(a => [a.id, a]));
-
       const results = logs.map(l => ({
         ...l,
         actor_name: actorMap.get(l.actor_id)?.name || 'System / Admin',
         actor_role: actorMap.get(l.actor_id)?.role || 'admin'
       }));
-
       return res.json({ logs: results });
     } catch (err) {
       return res.status(500).json({ error: { code: 'SERVER_ERROR', message: err.message } });

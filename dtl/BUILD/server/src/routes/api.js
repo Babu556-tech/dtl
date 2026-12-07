@@ -153,6 +153,7 @@ router.post('/admin/facilities/:id/suspend', authenticate, requireRole('admin'),
 router.get('/admin/reports', authenticate, requireRole('admin'), adminController.listReports);
 router.post('/admin/reports/:id/resolve', authenticate, requireRole('admin'), adminController.resolveReport);
 router.get('/admin/stale-facilities', authenticate, requireRole('admin'), adminController.getStaleFacilities);
+router.get('/admin/facilities/:id/stale-inventory', authenticate, requireRole('admin'), adminController.getFacilityStaleInventory);
 router.post('/admin/sweep-stale', authenticate, requireRole('admin'), adminController.triggerSweep);
 router.get('/admin/metrics', authenticate, requireRole('admin'), adminController.getMetrics);
 router.post('/admin/medicines', authenticate, requireRole('admin'), adminController.addMedicine);
