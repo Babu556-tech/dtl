@@ -69,4 +69,45 @@ Every major engineering choice is recorded below with Problem, Evidence, Decisio
 
 ---
 
-*Research decisions from Phase 1 (`UX_RESEARCH.md`, `COMPETITOR_ANALYSIS.md`, `USER_JOURNEYS.md`) will append ADR-008+.*
+### ADR-008: Calm Home Screen + Dedicated `/medicine/:id` & Max-4 Mobile Bottom Navigation
+- **Problem:** Existing UI exposes `Pharmacy & Hospital Portal` and `Admin Panel` directly to patients alongside dense sorting/filter controls on the home view.
+- **Evidence:** Competitor analysis (Tata 1mg PDP vs Jan Aushadhi minimal home) and low-literacy mobile UX guidelines (`360×800` baseline) show single-purpose home discovery plus separated product/store views lower cognitive load.
+- **Decision:** Use a 4-item patient bottom bar (`Search`, `Reservations`, `Pharmacies`, `More` with Language/Help/Privacy/About/For pharmacies -> `/staff`), move Staff to `/staff` and Admin to unlisted `/admin`, replace `"Hold Pass"`/`"My Passes"` with `"Reservation"`/`"Reservations"`, and route product selection to `/medicine/:id`.
+- **Alternatives Considered:** Keeping single-page expanded accordions on `/`.
+- **Reason for Selection:** Supports bookmarkable deep links (`/medicine/:id`, `/r/:id#secret`), cleanly isolates clinical info from store availability, and aligns with WCAG 2.2 AA touch targets (`>=44px`).
+- **Consequences:** All patient bookmark/share links remain clean across reloads.
+- **Needs Usability Validation:** Yes.
+
+### ADR-009: Request-to-Join Onboarding + Facility Approval Gate
+- **Problem:** Public `POST /api/auth/register` previously allowed self-linking to any `facilityId` as `owner` and failed to block pending facilities from publishing stock.
+- **Evidence:** Phase 0 code audit of `authController.js` (`L226-L231`) and `inventoryController.js`.
+- **Decision:** Require administrator approval (`StaffJoinRequest` / facility `status: 'verified'`) before staff credentials can publish stock or access an existing facility; reject unauthorized `facilityId` self-binding at `register`.
+- **Alternatives Considered:** Open facility registration with post-hoc moderation.
+- **Reason for Selection:** Prevents inventory poisoning and unauthorized facility takeover.
+- **Consequences:** Scenario 8 facility onboarding requires admin approval before stock publishing succeeds (`403 FACILITY_NOT_VERIFIED`).
+- **Needs Usability Validation:** No.
+
+---
+
+## Screen, Route & API Contract Summary (Phase 1 Design)
+
+### Frontend Route Map (`client/src/app/`)
+| Route | Portal | Purpose |
+|---|---|---|
+| `/` & `/search` | Patient | Calm home (`Find medicines before visiting a pharmacy`), search, voice confirm, recent searches, 6 categories, search results cards |
+| `/medicine/:id` | Patient | Clinical monograph header, pharmacy availability cards (default `Freshest`), compare up to 3, lazy map toggle, strict generics |
+| `/pharmacies` | Patient | Verified pharmacy directory by distance / PIN code + lazy map |
+| `/reservations` | Patient | Local-device reservations list, open by `/r/:id#secret` link, clear local state |
+| `/r/:id` (& `/reservations/:id`) | Patient | Reservation details (`/r/:id#secret`), pickup code, countdown, WhatsApp/`.ics`/Web Push, cancel, alternate pharmacy recovery |
+| `/more`, `/privacy`, `/about` | Patient | Language (`en`/`kn`/`hi`), Help, DPDP Privacy Notice, About Swasthya, `For pharmacies` (`/staff`) |
+| `/staff` (`/staff/stock`, `/staff/collect`, `/staff/more`) | Staff | Email/password sign-in, request-to-join, `Today` action queue, `Stock` workspace + import, numeric `Collect` keypad |
+| `/admin` | Admin | Unlisted admin portal: facility/staff approvals, password resets, quality/stale drill-down, reports, feedback tiers, audit log |
+| `*` | Shared | 404 recovery page (`Back to Search`) |
+
+### Backend API Extensions (Phase 2 Contract)
+- `GET /api/v1/medicines/suggest?q=` → disambiguated suggestions (`Brand — Generic — Strength — Form`) + categories/symptom detection.
+- `GET /api/v1/medicines/:id` → clinical medicine details, evaluated verified facility stock (`evaluateAvailability` after `expireOverdueReservations`), and exact generic substitutes.
+- `GET /api/v1/reservations/:id/ics?secret=` → `text/calendar` `.ics` pickup reminder download.
+- `POST /api/v1/push/subscribe` & `DELETE /api/v1/push/unsubscribe` & `GET /api/v1/push/vapid-public-key` → Web Push VAPID storage & dispatch.
+- `POST /api/v1/maintenance` → `CRON_SECRET`-authenticated overdue expiry + reconciliation + retention sweep.
+- `GET /api/v1/admin/staff-requests`, `PUT /api/v1/admin/staff-requests/:id`, `POST /api/v1/admin/users/:id/reset-password` → Admin onboarding & credential management.
